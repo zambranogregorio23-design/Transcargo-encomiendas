@@ -1,26 +1,10 @@
-// Documentos: etiqueta térmica 100×150 mm (una por bulto), factura/RIDE, reportes PDF y Excel.
+// Documentos en hoja A4: guía, factura/RIDE, reportes PDF y Excel.
 import { cargar, guardarArchivo, imprimirPDF, dinero, fecha, fechaHora, CONDICION, FORMAS, TIPO_ID } from './ui.js';
 import { barras } from './barcode.js';
 import { impuestos } from './sri.js';
 import { CONFIG } from './config.js';
 const pdf = async o => { await cargar('jspdf'); await cargar('autotable'); return new window.jspdf.jsPDF({ unit: 'mm', ...o }); };
 const linear = (d, txt, x, y, w, h) => { const { b, ancho } = barras(txt), k = w / ancho; d.setFillColor(0); b.forEach(([p, n]) => d.rect(x + p * k, y, n * k, h, 'F')); };
-export async function etiquetas(g) {
-  const d = await pdf({ format: [100, 150] });
-  for (let i = 1; i <= g.bultos; i++) {
-    if (i > 1) d.addPage([100, 150]);
-    const T = (t, x, y, s, b, o) => { d.setFontSize(s); d.setFont('helvetica', b ? 'bold' : 'normal'); d.text(t, x, y, o); }, corta = (t, w, n) => d.splitTextToSize(String(t || ''), w).slice(0, n);
-    T(CONFIG.marca, 6, 11, 14, 1); T(`Bulto ${i} de ${g.bultos}`, 94, 11, 12, 1, { align: 'right' }); d.setLineWidth(.5); d.line(6, 15, 94, 15);
-    T('Destino', 6, 21, 9); T(corta(g.ciudad_destino.toUpperCase(), 88, 1), 6, 31, 26, 1);
-    T('Para', 6, 39, 9); T(corta(g.destinatario_nombre, 88, 1), 6, 45, 13, 1); T(corta(`${g.direccion_destino}${g.referencia_destino ? '. ' + g.referencia_destino : ''}`, 88, 2), 6, 51, 10); T(g.destinatario_telefono || '', 6, 61, 11, 1);
-    d.line(6, 65, 94, 65); T(`De: ${corta(g.remitente.razon_social, 80, 1)}`, 6, 71, 10); T(corta(g.descripcion, 88, 1), 6, 77, 10); T(fechaHora(g.creado_en), 94, 71, 9, 0, { align: 'right' });
-    if (g.fragil) { d.setFillColor(0); d.rect(6, 82, 42, 12, 'F'); d.setTextColor(255); T('FRÁGIL', 27, 90.5, 19, 1, { align: 'center' }); d.setTextColor(0); }
-    if (g.condicion === 'al_cobro') { d.rect(52, 82, 42, 12); T(`COBRAR ${dinero(g.total)}`, 73, 89.8, 13, 1, { align: 'center' }); }
-    linear(d, g.numero, 14, 99, 72, 28); T(g.numero, 50, 134, 16, 1, { align: 'center' });
-    T('Recibí conforme (firma y cédula):', 6, 141, 8); d.setLineWidth(.2); d.line(50, 145, 94, 145);
-  }
-  await guardarArchivo(`Etiqueta ${g.numero}.pdf`, d.output('blob'));
-}
 export async function ride(g, e) {
   const f = g.factura, d = await pdf({ format: 'a4' });
   const T = (t, x, y, s = 9, b, o) => { d.setFontSize(s); d.setFont('helvetica', b ? 'bold' : 'normal'); d.text(t, x, y, o); };

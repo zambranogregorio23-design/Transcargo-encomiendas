@@ -15,6 +15,9 @@ export async function leerFoto(archivo) {
     const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k;
     c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const v = await leer(c); if (v) return v;
   }
+  // hoja completa: se busca por franjas, porque el texto alrededor confunde al lector
+  const k = Math.min(1, 1600 / im.width), w = Math.round(im.width * k), alto = Math.round(w * .3), H = im.height * k;
+  for (let y = 0; y < H; y += alto / 2) { const c = document.createElement('canvas'); c.width = w; c.height = alto; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, alto); x.drawImage(im, 0, -y, w, H); const v = await leer(c); if (v) return v; }
   throw new Error('No se encontró un código en la foto. Acércate más y evita reflejos.');
 }
 /** Devuelve función para detener. Cada código se avisa una vez cada 3 s. */

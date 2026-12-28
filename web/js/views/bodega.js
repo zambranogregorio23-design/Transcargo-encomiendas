@@ -3,6 +3,7 @@ import { DEMO } from '../config.js';
 import { abrirCamara, leerFoto } from '../scanner.js';
 import { ejecutar } from '../offline.js';
 import { manifiesto, nViaje } from '../pdf.js';
+import { manifiestoTermico } from '../termica.js';
 /** Lector compartido: láser (teclado + Enter), cámara, foto del código o escritura manual. */
 export const lector = html`<div class="visor" hidden><video muted playsinline></video></div><form class="lect"><input id="lec" name="c" aria-label="Código de guía" placeholder="Escanea o escribe el código" autocomplete="off" autocapitalize="characters" enterkeyhint="done"><button class="b" type="submit">Registrar</button></form><div class="bs" style="margin:10px 0 18px"><button type="button" class="b s" data-a="camara">Usar cámara</button><label class="b s" style="position:relative;overflow:hidden">Foto del código<input type="file" accept="image/*" capture="environment" style="position:absolute;inset:0;opacity:0"></label></div>`;
 export function activarLector(el, alLeer) {
@@ -83,10 +84,10 @@ function viaje(el, api, v, yo) {
   const reabrir = async () => { lec?.parar(); await viajes(el, api, String(v.numero), yo); };
   montar(el, html`<main style="max-width:760px"><a href="#viajes">Todos los viajes</a><div class="eleg" style="margin-top:10px"><h1>${v.placa}</h1><span class="num">${nViaje(v.numero)}</span></div>${v.version > 1 && html`<p><b>Corregido, versión ${v.version}.</b> Imprime el manifiesto nuevo y retira el anterior.</p>`}${v.anulado && html`<p class="error">Este viaje fue anulado.</p>`}
     <dl class="datos"><div><dt>Salida</dt><dd>${fechaHora(v.salida_en)}</dd></div><div><dt>Destino</dt><dd>${v.destino}</dd></div><div><dt>Chofer</dt><dd>${v.chofer}</dd></div><div><dt>Courier</dt><dd>${v.courier || 'Sin courier'}</dd></div><div><dt>Carga</dt><dd>${v.guias.length} ${v.guias.length === 1 ? 'guía' : 'guías'}, ${bultos(v)} bultos</dd></div></dl>
-    <div class="bs" style="margin-bottom:24px">${v.guias.length > 0 && html`<button class="b" data-a="imp">Imprimir manifiesto</button>`}${curso && html`<button class="b s" data-a="cor">Corregir viaje</button><button class="b s p" data-a="anu">Anular viaje</button>`}</div>
+    <div class="bs" style="margin-bottom:24px">${v.guias.length > 0 && html`<button class="b" data-a="ter">Imprimir manifiesto (80 mm)</button><button class="b s" data-a="imp">Manifiesto en A4</button>`}${curso && html`<button class="b s" data-a="cor">Corregir viaje</button><button class="b s p" data-a="anu">Anular viaje</button>`}</div>
     ${curso && html`<h2>Verificar la carga</h2><p class="nota">Escanea cada producto que ya está en el carro.</p>${lector}`}<p id="ver" aria-live="polite" style="font-weight:700"></p>
     <ul class="lista">${v.guias.map(g => html`<li class="it" style="cursor:default" data-g="${g.numero}"><span><b class="num">${g.numero}</b><span class="nota">${g.destinatario}, ${g.ciudad}<br>${g.descripcion}</span></span><span>${g.bultos} b.${g.fragil && html` <span class="marca-f">FRÁGIL</span>`}<br><span class="marca-v">${!g.activa && estado(g.estado)}</span></span></li>`)}</ul></main>`, {
-    camara: b => lec.camara(b), imp: () => manifiesto(v),
+    camara: b => lec.camara(b), imp: () => manifiesto(v), ter: () => manifiestoTermico(v),
     async cor() {
       const [inv, cat, cou, veh, per] = await Promise.all([yo.rol === 'bodega' ? api.inventario() : [], api.catalogos(), api.couriers(), api.vehiculos().catch(() => []), api.personalViaje().catch(() => [])]);
       const fila = (g, si, fijo) => html`<li><label class="it chk"><input type="checkbox" name="g" value="${g.id}" ${si && crudo('checked')} ${fijo && crudo('disabled')}><span style="flex:1;text-align:start"><b class="num">${g.numero}</b><span class="nota">${g.ciudad || g.destino} · ${g.descripcion}${fijo && ' · ya cerrada'}</span></span><span>${g.bultos} b.</span></label></li>`;
