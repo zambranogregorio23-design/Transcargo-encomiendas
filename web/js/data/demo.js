@@ -2,7 +2,7 @@
 import { uuid, r2, diaEC } from '../ui.js';
 import { claveAcceso, cedulaValida, totales } from '../sri.js';
 import { kv } from '../offline.js';
-const LL = 'encomiendas-demo-4';
+const LL = 'encomiendas-demo-5';
 const PROV = 'Azuay,Bolívar,Cañar,Carchi,Cotopaxi,Chimborazo,El Oro,Esmeraldas,Guayas,Imbabura,Loja,Los Ríos,Manabí,Morona Santiago,Napo,Pastaza,Pichincha,Tungurahua,Zamora Chinchipe,Galápagos,Sucumbíos,Orellana,Santo Domingo de los Tsáchilas,Santa Elena'
   .split(',').map((nombre, i) => ({ codigo: String(i + 1).padStart(2, '0'), nombre }));
 const prov = c => PROV.find(p => p.codigo === c)?.nombre;
@@ -48,6 +48,7 @@ function sembrar() {
   rc(1, 'programada', { franja: 'Tarde' }); rc(4, 'programada'); rc(6, 'recolectada', hecha(2));
   const gr = S.guias.filter(g => g.estado === 'en_ruta').at(-1), h = hecha(8); rc(2, 'con_guia', { ...h, cliente_id: gr.remitente_id, guia_id: gr.id }); S.eventos.push({ guia_id: gr.id, estado: 'recolectada', detalle: 'Recolectado en Quito', ocurrio_en: h.recogido_en });
   S.guias.filter(g => g.estado === 'generada').slice(0, 2).forEach(g => { g.bodega_destino_id = 'o1'; g.enviada_bodega_en = g.actualizado_en; S.eventos.push({ guia_id: g.id, estado: 'generada', detalle: 'Salió de oficina Quito hacia bodega Quito', ocurrio_en: g.actualizado_en }); });
+  S.despachos.sort((a, b) => a.salida_en < b.salida_en ? -1 : 1).forEach((d, i) => Object.assign(d, { numero: i + 1, version: 1, despacho: 'Bodega (demo)' })); S.secViaje = S.despachos.length;
   // los viajes de ejemplo anteriores al último día ya no pertenecen al courier
   const rec = S.guias.filter(g => g.estado === 'en_ruta').slice(0, -2); rec.forEach(g => g.courier_id = null);
   S.guias.filter(g => g.estado === 'en_bodega' && g.oficina_origen_id === 'o1').slice(-1).forEach(g => g.courier_id = 'u4');
@@ -140,9 +141,17 @@ const crudos = {
   async porEnviar() { rol('admin', 'oficina'); return S.guias.filter(g => g.estado === 'generada' && (yo.rol === 'admin' || g.oficina_origen_id === yo.oficina_id)); },
   async enviarABodega(ids, b) { rol('admin', 'oficina'); const gs = S.guias.filter(g => ids.includes(g.id) && !g.enviada_bodega_en); for (const g of gs) { g.bodega_destino_id = b; g.enviada_bodega_en = new Date().toISOString(); evento(g, 'generada', `Salió de oficina ${ofi(g.oficina_origen_id).nombre} hacia bodega ${ofi(b).nombre}`); } return gs.length; },
   async vehiculos() { return [...new Map(S.despachos.map(d => [d.placa, { placa: d.placa, chofer: d.chofer }])).values()]; },
+  async viajes() { rol('admin', 'bodega'); return S.despachos.filter(d => yo.rol === 'admin' || d.oficina_id === yo.oficina_id).sort((a, b) => a.salida_en < b.salida_en ? 1 : -1).slice(0, 60).map(d => ({ ...d, courier: S.perfiles.find(u => u.id === d.courier_id)?.nombre, bodega: ofi(d.oficina_id).nombre, destino: prov(d.provincia_destino), guias: d.guias.map(id => S.guias.find(g => g.id === id)).map(g => ({ id: g.id, numero: g.numero, estado: g.estado, activa: d.activas.includes(g.id), destinatario: g.destinatario_nombre, telefono: g.destinatario_telefono, ciudad: g.ciudad_destino, direccion: g.direccion_destino, descripcion: g.descripcion, bultos: g.bultos, peso_kg: g.peso_kg, fragil: g.fragil, por_cobrar: g.condicion === 'al_cobro' ? r2(g.total - g.pagado) : 0 })) })); },
+  async corregirViaje({ id, version, guias, motivo, ...x }) { rol('admin', 'bodega'); const d = S.despachos.find(d => d.id === id); if (d.version !== version) falla('Otra persona ya corrigió este viaje. Vuelve a abrirlo'); if (!d.activas.length) falla('El viaje ya terminó: no queda carga por corregir');
+    const G = i => S.guias.find(g => g.id === i), sale = d.activas.filter(i => !guias.includes(i)), entra = guias.filter(i => !d.guias.includes(i)), mal = entra.filter(i => G(i).estado !== 'en_bodega'); if (mal.length) falla('No están en la bodega: ' + mal.map(i => G(i).numero).join(', '));
+    for (const i of sale) { const g = G(i); g.bodega_actual_id = d.oficina_id; g.courier_id = null; evento(g, 'en_bodega', 'En bodega ' + ofi(d.oficina_id).nombre, 'Retirada del viaje ' + d.numero); }
+    d.guias = d.guias.filter(i => !sale.includes(i)); d.activas = d.activas.filter(i => !sale.includes(i)); d.version++;
+    if (!d.activas.length && !entra.length) { d.anulado = !d.guias.length; return { numero: d.numero, version: d.version, anulado: d.anulado }; }
+    d.guias.push(...entra); d.activas.push(...entra); if (!x.salida_en) delete x.salida_en; Object.assign(d, x); for (const i of entra) { const g = G(i); g.bodega_actual_id = null; evento(g, 'en_ruta', 'En ruta hacia ' + prov(d.provincia_destino), `Placa ${d.placa} · ${d.chofer}`); } d.activas.forEach(i => G(i).courier_id = d.courier_id);
+    return { numero: d.numero, version: d.version, anulado: false }; },
   async couriers() { return S.perfiles.filter(p => p.rol === 'courier').map(({ id, nombre }) => ({ id, nombre })); },
   async despachar(p) { rol('admin', 'bodega'); const gs = p.guias.map(id => S.guias.find(g => g.id === id)); if (!gs.length) falla('Escanea al menos una guía'); const m = gs.filter(g => g.estado !== 'en_bodega' || g.bodega_actual_id !== yo.oficina_id); if (m.length) falla('No están en tu bodega: ' + m.map(g => g.numero).join(', '));
-    S.despachos.push({ ...p, oficina_id: yo.oficina_id, salida_en: new Date().toISOString(), activas: [...p.guias] }); for (const g of gs) { g.bodega_actual_id = null; if (p.courier_id) g.courier_id = p.courier_id; evento(g, 'en_ruta', 'En ruta hacia ' + prov(p.provincia_destino), `Placa ${p.placa} · ${p.chofer}`); } return { guias: gs.length }; },
+    const nv = { ...p, numero: ++S.secViaje, version: 1, despacho: yo.nombre, oficina_id: yo.oficina_id, salida_en: p.salida_en || new Date().toISOString(), activas: [...p.guias] }; S.despachos.push(nv); for (const g of gs) { g.bodega_actual_id = null; if (p.courier_id) g.courier_id = p.courier_id; evento(g, 'en_ruta', 'En ruta hacia ' + prov(p.provincia_destino), `Placa ${p.placa} · ${p.chofer}`); } return { guias: gs.length, numero: nv.numero }; },
   async misEntregas() { rol('courier'); return S.guias.filter(g => g.courier_id === yo.id && ['en_bodega', 'en_ruta', 'novedad'].includes(g.estado)).map(g => ({ id: g.id, numero: g.numero, estado: g.estado, destinatario: g.destinatario_nombre, telefono: g.destinatario_telefono, ciudad: g.ciudad_destino, direccion: g.direccion_destino, referencia: g.referencia_destino, lat: g.destino_lat, lng: g.destino_lng, bultos: g.bultos, fragil: g.fragil, descripcion: g.descripcion, por_cobrar: g.condicion === 'al_cobro' ? r2(g.total - g.pagado) : 0, bodega: ofi(g.bodega_actual_id)?.nombre })); },
   async porAsignar() { rol('admin'); return S.guias.filter(g => ['generada', 'en_bodega', 'en_ruta', 'novedad'].includes(g.estado)).map(g => ({ ...g, courier: S.perfiles.find(u => u.id === g.courier_id) })); },
   async asignar(ids, c) { rol('admin'); if (!ids.length) falla('Marca al menos una guía'); S.guias.filter(g => ids.includes(g.id)).forEach(g => g.courier_id = c || null); return ids.length; },

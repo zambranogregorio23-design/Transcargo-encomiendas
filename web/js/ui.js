@@ -66,9 +66,22 @@ export async function guardarArchivo(nombre, blob) {
     if (!d) throw new Error('Esta vista previa no permite descargas; en la app instalada sí funcionan.');
     await d.save({ filename: nombre, data: blob }); return;
   }
-  if (window.Capacitor) throw new Error('Los documentos se descargan desde la página web.');
+  if (window.Capacitor?.isNativePlatform?.()) {       // APK: se guarda y se abre el menú de compartir o imprimir de Android
+    const { Filesystem, Share } = window.Capacitor.Plugins; if (!Filesystem || !Share) throw new Error('Actualiza la app para abrir documentos.');
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(new Error('No se pudo preparar el documento')); r.readAsDataURL(blob); });
+    const { uri } = await Filesystem.writeFile({ path: nombre, data, directory: 'CACHE' });
+    try { await Share.share({ title: nombre, files: [uri], dialogTitle: 'Imprimir o compartir' }); } catch (e) { if (!/cancel/i.test(e?.message || '')) throw e; }
+    return;
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3e4);
+}
+/** En computadora abre el PDF listo para imprimir; en teléfono lo descarga o comparte. */
+export async function imprimirPDF(nombre, doc) {
+  if (!window.claude?.use && !window.Capacitor?.isNativePlatform?.() && matchMedia('(pointer:fine)').matches) {
+    doc.autoPrint(); const u = URL.createObjectURL(doc.output('blob')), v = window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 12e4); if (v) return;
+  }
+  return guardarArchivo(nombre, doc.output('blob'));
 }
 export function ubicacion() {
   return new Promise((ok, no) => {

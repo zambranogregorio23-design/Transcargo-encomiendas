@@ -61,6 +61,7 @@ export const api = {
   async porEnviar() { return listo(await (await tabla('guias')).select('id,numero,destinatario_nombre,ciudad_destino,bultos,fragil,bodega_destino_id,enviada_bodega_en').eq('estado', 'generada').order('creado_en').limit(500)); },
   enviarABodega: (guias, bodega) => rpc('enviar_a_bodega', { p_guias: guias, p_bodega: bodega }),
   async vehiculos() { const v = listo(await (await tabla('despachos')).select('placa,chofer').order('salida_en', { ascending: false }).limit(200)); return [...new Map(v.reverse().map(x => [x.placa, x])).values()]; },
+  viajes: () => rpc('viajes'), corregirViaje: p => rpc('corregir_viaje', { p }),
   despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),
   async entregar({ fotos, ...p }) {
     for (const t of FOTOS) if (!await subir(`${p.guia_id}/${p.id}/${t}.jpg`, fotos[t])) break;

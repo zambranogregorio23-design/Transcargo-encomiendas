@@ -82,6 +82,19 @@ select despachar('{"id":"00000000-0000-0000-0000-0000000000d2","provincia_destin
 select t_como(:'C'); select t_igual(jsonb_array_length(mis_entregas()),1,'asignada por bodega');
 select t_como(:'B'); select recibir_en_bodega(:'n1'); select t_como(:'C'); select t_igual(jsonb_array_length(mis_entregas()),0,'libre al volver');
 select t_como(:'B'); select despachar('{"id":"00000000-0000-0000-0000-0000000000d3","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","guias":["00000000-0000-0000-0000-000000000001"]}'); select t_como(:'C');
+-- corregir un viaje: otro carro, otro courier, sacar y volver a meter carga
+select t_como(:'B');
+select v->>'id' as vid, v->>'version' as ver from jsonb_array_elements(viajes()) v where v->'guias' @> '[{"id":"00000000-0000-0000-0000-000000000002"}]' \gset
+select t_falla(format('select corregir_viaje(%L)','{"id":"'||:'vid'||'","version":9,"guias":[]}'),'ya corrigió');
+select corregir_viaje(('{"id":"'||:'vid'||'","version":1,"placa":"gbc-777","chofer":"Otro","ayudante":"Ay","provincia_destino":"09","courier_id":"00000000-0000-0000-0000-0000000000a4","motivo":"carro equivocado","guias":["00000000-0000-0000-0000-000000000002"]}')::jsonb);
+select t_igual((select v->>'placa' from jsonb_array_elements(viajes()) v where v->>'id' = :'vid'),'GBC-777','carro corregido');
+select t_como(:'C'); select t_igual(jsonb_array_length(mis_entregas()),1,'courier corregido');
+select t_como(:'O2'); select t_falla(format('select corregir_viaje(%L)','{"id":"'||:'vid'||'","version":2,"guias":[]}'),'permiso');
+select t_como(:'B'); select t_igual(corregir_viaje(('{"id":"'||:'vid'||'","version":2,"guias":[]}')::jsonb)->>'version','3','sacar toda la carga');
+select t_igual(jsonb_array_length(inventario_bodega()),1,'la carga vuelve a bodega'); select t_como(:'C'); select t_igual(jsonb_array_length(mis_entregas()),0,'el courier ya no la ve');
+select t_como(:'B'); select despachar('{"id":"00000000-0000-0000-0000-0000000000d4","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","guias":["00000000-0000-0000-0000-000000000002"]}');
+select t_falla($$select despachar('{"id":"00000000-0000-0000-0000-0000000000d5","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","salida_en":"2020-01-01T00:00:00Z","guias":["00000000-0000-0000-0000-000000000002"]}')$$,'No están en tu bodega');
+select t_como(:'C');
 select t_falla($$select asignar_courier(array['00000000-0000-0000-0000-000000000001'::uuid],'00000000-0000-0000-0000-0000000000a4')$$,'permiso');
 select t_como(:'A'); select t_igual(asignar_courier(array['00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002']::uuid[],'00000000-0000-0000-0000-0000000000a4'),2,'gerencia asigna');
 select t_falla($$select asignar_courier(array['00000000-0000-0000-0000-000000000001']::uuid[],'00000000-0000-0000-0000-0000000000a3')$$,'courier no es válido');
@@ -125,7 +138,7 @@ select t_falla($$select anular_guia('00000000-0000-0000-0000-000000000004','erro
 select t_como(:'A'); select anular_guia('00000000-0000-0000-0000-000000000004','error de datos');
 select t_igual((select sum(monto) from pagos where guia_id='00000000-0000-0000-0000-000000000004'),0::numeric,'devolución');
 select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'totales'->>'ingresos')::numeric,25.36,'ingresos sin anuladas');
-select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'provincias'->0->>'margen')::numeric,17.36,'margen');
+select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'provincias'->0->>'margen')::numeric,4.68,'margen');
 select guardar_firma('firma.p12','secreta','2027-01-01');
 reset role; select t_igual((select v from vault.s),'secreta','vault');
 \echo 'OK: todas las pruebas pasaron'

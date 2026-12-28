@@ -5,14 +5,14 @@ import rastreo from './views/rastreo.js';
 import { nueva, guias, detalle, clientes } from './views/oficina.js';
 import { asignar, miCaja } from './views/asignacion.js';
 import { recolecciones } from './views/recoleccion.js';
-import { recepcion, despacho, salida } from './views/bodega.js';
+import { recepcion, despacho, salida, viajes } from './views/bodega.js';
 import { ruta, entrega, recoger } from './views/courier.js';
 import { caja, gerencia, ajustes } from './views/gestion.js';
 
 const { api } = await import(DEMO ? './data/demo.js' : './data/supabase.js');
 // cada rol ve solo sus pantallas; la base de datos vuelve a exigirlo
-const MENU = { admin: ['gerencia', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'caja', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'clientes', 'caja'], bodega: ['recepcion', 'despacho'], courier: ['ruta', 'micaja'] };
-const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], salida: ['A bodega', salida], micaja: ['Mi caja', miCaja] };
+const MENU = { admin: ['gerencia', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'clientes', 'caja'], bodega: ['recepcion', 'despacho', 'viajes'], courier: ['ruta', 'micaja'] };
+const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], salida: ['A bodega', salida], micaja: ['Mi caja', miCaja] };
 const app = document.getElementById('app'); let yo = null, limpiar, turno = 0;
 export const LOGO = html`<img src="marca.svg" alt="" width="75" height="46"><span><b>TRANSCARGO S.A</b><small>${CONFIG.giro}</small></span>`;
 export const ir = h => { if (location.hash === '#' + h) pintar(); else location.hash = h; };

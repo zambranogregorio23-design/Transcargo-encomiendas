@@ -1,5 +1,5 @@
 // Documentos: etiqueta térmica 100×150 mm (una por bulto), factura/RIDE, reportes PDF y Excel.
-import { cargar, guardarArchivo, dinero, fecha, fechaHora, CONDICION, FORMAS, TIPO_ID } from './ui.js';
+import { cargar, guardarArchivo, imprimirPDF, dinero, fecha, fechaHora, CONDICION, FORMAS, TIPO_ID } from './ui.js';
 import { barras } from './barcode.js';
 import { impuestos } from './sri.js';
 import { CONFIG } from './config.js';
@@ -34,6 +34,28 @@ export async function ride(g, e) {
   d.autoTable({ startY: 92, head: [['Código', 'Descripción', 'Cant.', 'P. unitario', 'Descuento', 'Total']], body: f.detalles.map(l => [l.servicio, l.descripcion, l.cantidad, (+l.precio_unitario).toFixed(2), (+l.descuento).toFixed(2), (+l.base).toFixed(2)]), headStyles: { fillColor: [0, 107, 44] }, styles: { fontSize: 9 }, columnStyles: { 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } } });
   d.autoTable({ startY: d.lastAutoTable.finalY + 4, margin: { left: 120 }, theme: 'plain', styles: { fontSize: 9, cellPadding: 1.2 }, columnStyles: { 1: { halign: 'right' } }, body: [...impuestos(f.detalles).flatMap(i => [[`Subtotal IVA ${i.tarifa}%`, i.base.toFixed(2)], ...(i.tarifa ? [[`IVA ${i.tarifa}%`, i.valor.toFixed(2)]] : [])]), ['Descuento', (+f.total_descuento).toFixed(2)], [{ content: 'VALOR TOTAL', styles: { fontStyle: 'bold' } }, { content: (+f.importe_total).toFixed(2), styles: { fontStyle: 'bold' } }]] });
   await guardarArchivo(`Factura ${f.numero}${ok ? '' : ' borrador'}.pdf`, d.output('blob'));
+}
+const logo = async () => { try { const b = await (await fetch('icon-512.png')).blob(); return await new Promise(o => { const r = new FileReader(); r.onload = () => o(r.result); r.readAsDataURL(b); }); } catch { return null; } };
+export const nViaje = n => 'M' + String(n).padStart(6, '0');
+/** Manifiesto de carga: una línea por guía, con código de barras y casilla para verificar contra cada producto. */
+export async function manifiesto(v) {
+  const d = await pdf({ format: 'a4', orientation: 'landscape' }), L = await logo(), W = 297, gs = v.guias, tot = k => gs.reduce((a, g) => a + (+g[k] || 0), 0), bul = tot('bultos'), kg = tot('peso_kg'), cob = tot('por_cobrar');
+  const T = (t, x, y, s = 10, b, o) => { d.setFontSize(s); d.setFont('helvetica', b ? 'bold' : 'normal'); d.text(String(t), x, y, o); };
+  if (L) d.addImage(L, 'PNG', 11, 5, 23, 23);
+  T('MANIFIESTO DE CARGA', 38, 14, 17, 1); T(CONFIG.giro + ' ' + CONFIG.marca, 38, 20, 10); if (v.version > 1) T(`Versión ${v.version}: reemplaza a los manifiestos anteriores de este viaje`, 38, 26, 10, 1);
+  T('No. ' + nViaje(v.numero), W - 12, 14, 17, 1, { align: 'right' }); T('Salida: ' + fechaHora(v.salida_en), W - 12, 21, 12, 1, { align: 'right' });
+  d.autoTable({ startY: 31, theme: 'grid', styles: { fontSize: 10, cellPadding: 1.8, textColor: 0, lineColor: 120 }, headStyles: { fillColor: [0, 107, 44], textColor: 255 }, margin: { left: 12, right: 12 }, head: [['Placa', 'Chofer', 'Courier', 'Ayudante', 'Sale de', 'Destino']], body: [[{ content: v.placa, styles: { fontStyle: 'bold', fontSize: 13 } }, v.chofer, v.courier || 'Sin courier', v.ayudante || '', 'Bodega ' + v.bodega, v.destino]] });
+  d.autoTable({ startY: d.lastAutoTable.finalY + 3, theme: 'grid', rowPageBreak: 'avoid', margin: { left: 12, right: 12, bottom: 14 }, styles: { fontSize: 9, cellPadding: 1.6, textColor: 0, lineColor: 150, minCellHeight: 15, valign: 'middle' }, headStyles: { fillColor: [0, 107, 44], textColor: 255, minCellHeight: 7 },
+    head: [['OK', 'N.º', 'Guía', 'Destinatario y dirección', 'Contenido', 'Bultos', 'Kg', 'Por cobrar']],
+    body: gs.map((g, i) => ['', i + 1, g.numero, `${g.destinatario}\n${g.direccion}, ${g.ciudad}${g.telefono ? '\nTel. ' + g.telefono : ''}`, `${g.descripcion}${g.fragil ? '\nFRÁGIL' : ''}`, g.bultos, g.peso_kg || '', g.por_cobrar > 0 ? dinero(g.por_cobrar) : '']),
+    columnStyles: { 0: { cellWidth: 11 }, 1: { cellWidth: 10, halign: 'center' }, 2: { cellWidth: 58, valign: 'bottom', halign: 'center', fontStyle: 'bold' }, 4: { cellWidth: 58 }, 5: { cellWidth: 16, halign: 'center', fontStyle: 'bold', fontSize: 12 }, 6: { cellWidth: 14, halign: 'right' }, 7: { cellWidth: 24, halign: 'right' } },
+    didDrawCell: c => { if (c.section !== 'body') return; if (c.column.index === 0) { d.setLineWidth(.4); d.rect(c.cell.x + 3, c.cell.y + c.cell.height / 2 - 2.5, 5, 5); } if (c.column.index === 2) linear(d, gs[c.row.index].numero, c.cell.x + 5, c.cell.y + 1.5, c.cell.width - 10, 8); } });
+  let y = d.lastAutoTable.finalY + 8; if (y > 165) { d.addPage(); y = 20; }
+  T(`${gs.length} ${gs.length === 1 ? 'guía' : 'guías'}   ·   ${bul} ${bul === 1 ? 'bulto' : 'bultos'}${kg ? `   ·   ${kg.toFixed(1)} kg` : ''}${cob ? `   ·   Por cobrar ${dinero(cob)}` : ''}`, 12, y, 14, 1);
+  T('Marca cada guía al verificarla contra el producto. Firma solo si la carga está completa.', 12, y + 6, 9); y += 28; d.setLineWidth(.3);
+  [['Entrega: bodega', v.despacho], ['Recibe: chofer', v.chofer], ['Recibe: courier', v.courier]].forEach(([t, n], i) => { const x = 12 + i * 92; d.line(x, y, x + 80, y); T(t, x, y + 5, 10, 1); T(n || 'Nombre:', x, y + 10, 9); T('Cédula:', x, y + 15, 9); });
+  const n = d.getNumberOfPages(); for (let i = 1; i <= n; i++) { d.setPage(i); T(`${nViaje(v.numero)} · versión ${v.version} · impreso ${fechaHora(new Date())} · página ${i} de ${n}`, W - 12, 204, 8, 0, { align: 'right' }); }
+  await imprimirPDF(`Manifiesto ${nViaje(v.numero)} v${v.version}.pdf`, d);
 }
 const COL = ['Fecha', 'Guía', 'Factura', 'Cliente', 'Condición', 'Forma', 'Referencia', 'Oficina', 'Registró', 'Monto'];
 const fila = p => [fechaHora(p.en), p.guia, p.factura || '', p.cliente, CONDICION[p.condicion], FORMAS[p.forma], p.referencia || '', p.oficina, p.usuario || '', +p.monto];
