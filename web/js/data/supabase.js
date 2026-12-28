@@ -1,0 +1,86 @@
+// Adaptador real. La seguridad vive en la base (RLS + funciones); aquí solo se llama.
+import { CONFIG } from '../config.js';
+import { cargar } from '../ui.js';
+import { red } from '../offline.js';
+let sb; const FOTOS = ['paquete', 'receptor', 'guia_firmada'];
+const cliente = async () => { if (!sb) { await cargar('supabase'); sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY); } return sb; };
+const listo = ({ data, error, status }) => { if (error) { const e = new Error(error.message); e.red = status === 0 || status >= 500 || /fetch/i.test(error.message); throw e; } return data; };
+const rpc = async (f, a) => listo(await (await cliente()).rpc(f, a));
+const tabla = async t => (await cliente()).from(t);
+async function subir(ruta, foto) {
+  const { error } = await (await cliente()).storage.from('entregas').upload(ruta, foto, { contentType: 'image/jpeg' });
+  if (!error || +error.statusCode === 409 || /exists/i.test(error.message)) return true;      // ya subió en un intento anterior
+  if (/row-level|unauthorized/i.test(error.message)) return false;                              // ya registrada o no asignada: la función da el motivo exacto
+  const e = new Error('No se pudo subir la foto'); e.red = true; throw e;
+}
+const REL = '*, factura:facturas(*, detalles:factura_detalles(*)), remitente:clientes!guias_remitente_id_fkey(*), destinatario:clientes!guias_destinatario_id_fkey(*), pagador:clientes!guias_pagador_id_fkey(*), oficina:oficinas!guias_oficina_origen_id_fkey(*)';
+
+export const api = {
+  async sesion() {
+    const s = await cliente();
+    if (!red.ok) return JSON.parse(localStorage.getItem('perfil') || 'null');   // la app abre sin señal con el último usuario
+    const { data: { session } } = await s.auth.getSession(); if (!session) return null;
+    const p = listo(await s.from('perfiles').select('*, oficina:oficinas(*)').eq('id', session.user.id).eq('activo', true).maybeSingle());
+    if (!p) { await s.auth.signOut(); throw new Error('Tu usuario aún no tiene un rol asignado'); }
+    localStorage.setItem('perfil', JSON.stringify(p)); return p;
+  },
+  async entrar({ correo, clave }) { const { error } = await (await cliente()).auth.signInWithPassword({ email: correo, password: clave }); if (error) throw new Error('Correo o contraseña incorrectos'); return this.sesion(); },
+  async salir() { localStorage.removeItem('perfil'); await (await cliente()).auth.signOut(); },
+  rastrear: c => rpc('rastrear_guia', { p_codigo: c }),
+  async catalogos() {
+    const l = await Promise.all(['provincias', 'oficinas', 'servicios', 'empresa', 'puntos_emision'].map(async t => listo(await (await tabla(t)).select('*'))));
+    return { provincias: l[0].sort((a, b) => a.nombre.localeCompare(b.nombre)), oficinas: l[1], servicios: l[2].filter(s => s.activo), empresa: l[3][0], puntos: l[4] };
+  },
+  async clientes(q = '') {
+    let c = (await tabla('clientes')).select('*, direcciones:cliente_direcciones(*)').order('razon_social').limit(20);
+    const s = q.replace(/[^\p{L}\p{N} .-]/gu, ''); if (s) c = c.or(`razon_social.ilike.%${s}%,identificacion.ilike.${s}%`);
+    return listo(await c);
+  },
+  async guardarCliente({ direcciones, ...c }) {
+    const g = listo(await (await tabla('clientes')).upsert(c).select().single());
+    if (direcciones?.length) listo(await (await tabla('cliente_direcciones')).upsert(direcciones.map(d => ({ ...d, cliente_id: g.id }))));
+    return { ...g, direcciones };
+  },
+  async historial(id) { return listo(await (await tabla('guias')).select('*').or(`remitente_id.eq.${id},destinatario_id.eq.${id}`).order('creado_en', { ascending: false }).limit(30)); },
+  crearGuia: p => rpc('crear_guia', { p }),
+  async guias({ q = '', estado = '' } = {}) {
+    let c = (await tabla('guias')).select('*, remitente:clientes!guias_remitente_id_fkey(razon_social), factura:facturas(numero,estado_sri)').order('creado_en', { ascending: false }).limit(60);
+    const s = q.replace(/[^\p{L}\p{N} -]/gu, ''); if (s) c = c.or(`numero.ilike.%${s}%,destinatario_nombre.ilike.%${s}%`); if (estado) c = c.eq('estado', estado);
+    return listo(await c);
+  },
+  async guia(numero) {
+    const g = listo(await (await tabla('guias')).select(REL + ', eventos:guia_eventos(*), entrega:entregas(*, fotos:entrega_fotos(*))').eq('numero', numero).maybeSingle()); if (!g) return null;
+    g.eventos.sort((a, b) => a.ocurrio_en.localeCompare(b.ocurrio_en)); g.entrega = Array.isArray(g.entrega) ? g.entrega[0] : g.entrega;
+    if (g.entrega) for (const f of g.entrega.fotos) f.url = (await sb.storage.from('entregas').createSignedUrl(f.ruta, 600)).data?.signedUrl;
+    return g;
+  },
+  anular: (id, m) => rpc('anular_guia', { p_guia: id, p_motivo: m }),
+  cobrar: p => rpc('registrar_cobro', { p_guia: p.guia_id, p_monto: p.monto, p_forma: p.forma, p_referencia: p.referencia }),
+  recibir: ({ codigo, ocurrio }) => rpc('recibir_en_bodega', { p_codigo: codigo, p_ocurrio: ocurrio }),
+  inventario: () => rpc('inventario_bodega'), couriers: () => rpc('couriers_de_mi_oficina'), porRecibir: async () => [],
+  despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),
+  async entregar({ fotos, ...p }) {
+    for (const t of FOTOS) if (!await subir(`${p.guia_id}/${p.id}/${t}.jpg`, fotos[t])) break;
+    return rpc('registrar_entrega', { p });
+  },
+  novedad: ({ guia_id, motivo, ocurrio }) => rpc('reportar_novedad', { p_guia: guia_id, p_motivo: motivo, p_ocurrio: ocurrio }),
+  caja: ({ desde, hasta, oficina }) => rpc('reporte_caja', { p_desde: desde, p_hasta: hasta, p_oficina: oficina || null }),
+  async cierre(fecha, oficina) { return listo(await (await tabla('cierres_caja')).select('*').eq('fecha', fecha).eq('oficina_id', oficina).maybeSingle()); },
+  cerrarCaja: ({ fecha, contado, observacion }) => rpc('cerrar_caja', { p_fecha: fecha, p_contado: contado, p_observacion: observacion }),
+  tablero: f => rpc('tablero_gerencial', { p_desde: f.desde, p_hasta: f.hasta, p_oficina: f.oficina || null, p_provincia: f.provincia || null, p_estado: f.estado || null }),
+  async guardarEmpresa(e) { const t = () => tabla('empresa'); if (!listo(await (await t()).update(e).eq('id', 1).select('id')).length) listo(await (await t()).insert(e)); },
+  programarRecoleccion: p => rpc('programar_recoleccion', { p }),
+  async recolecciones() { return listo(await (await tabla('recolecciones')).select('*, cliente:clientes(*, direcciones:cliente_direcciones(*)), courier:perfiles!recolecciones_courier_id_fkey(nombre), guia:guias(numero)').order('creado_en', { ascending: false }).limit(60)); },
+  async recoleccion(c) { const r = listo(await (await tabla('recolecciones')).select('*, cliente:clientes(*, direcciones:cliente_direcciones(*))').eq('codigo', c).maybeSingle()); if (r?.foto_ruta) r.foto = (await sb.storage.from('entregas').createSignedUrl(r.foto_ruta, 600)).data?.signedUrl; return r; },
+  cambiarRecoleccion: x => rpc('cambiar_recoleccion', { p_id: x.id, p_accion: x.accion, p_fecha: x.fecha || null, p_franja: x.franja || null, p_courier: x.courier_id || null, p_motivo: x.motivo || null }),
+  misRecolecciones: () => rpc('mis_recolecciones'),
+  async recolectar({ foto, ...p }) { await subir(`${p.id}/recoleccion/paquete.jpg`, foto); return rpc('registrar_recoleccion', { p }); },
+  recoleccionFallida: ({ id, motivo }) => rpc('recoleccion_fallida', { p_id: id, p_motivo: motivo }),
+  async guardarOficina({ id, ...o }) { if (id) listo(await (await tabla('oficinas')).update(o).eq('id', id)); else { const n = listo(await (await tabla('oficinas')).insert(o).select('id').single()); listo(await (await tabla('puntos_emision')).insert({ oficina_id: n.id, codigo: '001' })); } },
+  async usuarios() { return listo(await (await tabla('perfiles')).select('*, oficina:oficinas(nombre)').order('nombre')); },
+  async crearUsuario(u) { const { data, error } = await (await cliente()).functions.invoke('usuarios', { body: u }); if (error || data?.error) throw new Error(data?.error || 'No se pudo crear el usuario. Intenta de nuevo.'); },
+  async activarUsuario(id, activo) { listo(await (await tabla('perfiles')).update({ activo }).eq('id', id)); },
+  async guardarFirma({ archivo, clave, vence }) {
+    const ruta = `firma-${Date.now()}.p12`; listo(await (await cliente()).storage.from('firmas').upload(ruta, archivo)); await rpc('guardar_firma', { p_ruta: ruta, p_clave: clave, p_vence: vence || null });
+  },
+};

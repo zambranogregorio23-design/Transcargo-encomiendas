@@ -1,0 +1,103 @@
+-- Prueba de extremo a extremo: estados, dinero, idempotencia y permisos.
+\set ON_ERROR_STOP 1
+create function t_como(u text) returns void language sql as $$ select set_config('t.uid',u,false) $$;
+create function t_falla(q text, patron text) returns void language plpgsql as $$ begin
+  begin execute q; exception when others then
+    if sqlerrm !~* patron then raise exception 'Error inesperado: % (esperaba %)', sqlerrm, patron; end if; return; end;
+  raise exception 'Debió fallar: %', q; end $$;
+create function t_igual(a anyelement, b anyelement, m text) returns void language plpgsql as $$ begin
+  if a is distinct from b then raise exception '%: % <> %', m, a, b; end if; end $$;
+grant execute on function t_como(text), t_falla(text,text), t_igual(anyelement,anyelement,text) to public;
+\set A '00000000-0000-0000-0000-0000000000a1'
+\set O '00000000-0000-0000-0000-0000000000a2'
+\set B '00000000-0000-0000-0000-0000000000a3'
+\set C '00000000-0000-0000-0000-0000000000a4'
+\set O2 '00000000-0000-0000-0000-0000000000a5'
+insert into auth.users values (:'A'),(:'O'),(:'B'),(:'C'),(:'O2');
+insert into perfiles select u::uuid, n, r::rol_usuario, (select id from oficinas where codigo = o) from (values
+ (:'A','Admin','admin',null),(:'O','Oficina UIO','oficina','UIO'),(:'B','Bodega UIO','bodega','UIO'),(:'C','Courier','courier','GYE'),(:'O2','Oficina GYE','oficina','GYE')) v(u,n,r,o);
+-- vector de módulo 11 calculado aparte
+select t_igual(modulo11('41261533'), 6, 'modulo11');
+set role authenticated;
+select t_como(:'O');
+insert into clientes(id,tipo_identificacion,identificacion,razon_social,credito_aprobado,cupo_credito) values
+ ('00000000-0000-0000-0000-0000000000c1','05','1710034065','Remitente Prueba',true,9999),('00000000-0000-0000-0000-0000000000c2','05','0926687856','Destino Prueba',false,0),
+ ('00000000-0000-0000-0000-0000000000c3','07','9999999999999','CONSUMIDOR FINAL',false,0);
+select t_igual((select cupo_credito from clientes where identificacion='1710034065'), 0::numeric, 'la oficina no se autoaprueba crédito');
+select t_igual((select count(*) from clientes where razon_social ilike '%prueba%'),2::bigint,'búsqueda');
+select t_falla($$update clientes set cupo_credito=5000$$,'administrador');
+\set J '"remitente_id":"00000000-0000-0000-0000-0000000000c1","destinatario_id":"00000000-0000-0000-0000-0000000000c2","provincia_destino":"09","ciudad_destino":"Guayaquil","direccion_destino":"Calle 1","descripcion":"Caja","bultos":2,"detalles":[{"servicio":"CARGA","cantidad":1,"precio":10},{"servicio":"EMBALAJE","cantidad":1,"precio":2.33}]'
+select crear_guia(('{"id":"00000000-0000-0000-0000-000000000001","condicion":"pagada","forma_pago":"efectivo","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}')::jsonb);
+select t_igual((crear_guia(('{"id":"00000000-0000-0000-0000-000000000001","condicion":"pagada","forma_pago":"efectivo","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}')::jsonb)->>'repetida'),'true','idempotente');
+select crear_guia(('{"id":"00000000-0000-0000-0000-000000000002","condicion":"al_cobro","pagador_id":"00000000-0000-0000-0000-0000000000c2",'||:'J'||'}')::jsonb);
+select t_igual((select count(*) from guias),2::bigint,'dos guías');
+select t_igual((select importe_total from facturas order by secuencial limit 1),12.68,'10 + 2.33 + 15% de 2.33');
+select t_igual((select right(clave_acceso,1)::int = 0 or length(clave_acceso)=49 from facturas limit 1),true,'clave 49');
+select t_igual((select array_agg(numero order by numero) from facturas),array['001-001-000000001','001-001-000000002'],'secuencial');
+select t_falla(format('select crear_guia(%L)','{"id":"00000000-0000-0000-0000-000000000003","condicion":"credito","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}'),'crédito aprobado');
+select t_falla($$insert into pagos(guia_id,oficina_id,condicion,forma,monto) select id,oficina_origen_id,'pagada','efectivo',5 from guias limit 1$$,'permission denied');
+select t_falla($$update guias set estado='entregada'$$,'permission denied');
+select t_falla($$select tablero_gerencial('2020-01-01','2030-01-01')$$,'permiso');
+select t_falla($$select firma_secreto_id from storage.objects$$,'does not exist');
+select t_como(:'O2'); select t_igual((select count(*) from guias),0::bigint,'otra sucursal no ve las guías');
+-- recolección: programar, recoger, generar guía y rastrear desde el inicio
+select t_como(:'O');
+select programar_recoleccion('{"id":"00000000-0000-0000-0000-0000000000f1","cliente_id":"00000000-0000-0000-0000-0000000000c1","provincia":"17","ciudad":"Sangolquí","direccion":"Calle 9","descripcion":"Cajas","bultos":3,"fecha":"2999-01-01","courier_id":"00000000-0000-0000-0000-0000000000a4"}')->>'codigo' as rc \gset
+select t_igual(rastrear_guia(:'rc')->>'estado','por_recolectar','portal antes de recoger');
+select t_como(:'C'); select t_igual(jsonb_array_length(mis_recolecciones()),1,'recolección asignada');
+\set RR '"id":"00000000-0000-0000-0000-0000000000f1","entrega_nombre":"Pedro Páez","bultos":2,"lat":-0.33,"lng":-78.44,"recogido_en":"2026-01-01T09:00:00-05:00"'
+select t_falla(format('select registrar_recoleccion(%L)','{'||:'RR'||'}'),'Falta la foto');
+insert into storage.objects(bucket_id,name) values('entregas','00000000-0000-0000-0000-0000000000f1/recoleccion/paquete.jpg');
+select registrar_recoleccion(('{'||:'RR'||'}')::jsonb); select t_igual(registrar_recoleccion(('{'||:'RR'||'}')::jsonb)->>'repetida','true','recolección idempotente');
+select t_como(:'O'); select t_igual(rastrear_guia(:'rc')->>'estado','recolectada','portal tras recoger');
+select crear_guia(('{"id":"00000000-0000-0000-0000-0000000000f9","recoleccion_id":"00000000-0000-0000-0000-0000000000f1","facturar":false,"condicion":"al_cobro","pagador_id":"00000000-0000-0000-0000-0000000000c2",'||:'J'||'}')::jsonb);
+select t_igual(rastrear_guia(:'rc')->'eventos'->0->>'estado','recolectada','la guía conserva la recolección'); select t_igual(rastrear_guia(:'rc')->>'estado','generada','el código de recolección lleva a la guía');
+select t_igual((rastrear_guia(:'rc')::text ~ 'Pedro|Calle 9|Remitente'),false,'recolección sin datos sensibles');
+select anular_guia('00000000-0000-0000-0000-0000000000f9','fin de la prueba');
+-- crédito: cupo respetado
+select t_como(:'A'); update clientes set credito_aprobado=true, cupo_credito=20 where identificacion='1710034065';
+select t_como(:'O');
+select crear_guia(('{"id":"00000000-0000-0000-0000-000000000004","condicion":"credito","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}')::jsonb);
+select t_falla(format('select crear_guia(%L)','{"id":"00000000-0000-0000-0000-000000000005","condicion":"credito","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}'),'disponible \$7.32');
+select t_falla($$select recibir_en_bodega('x')$$,'permiso');
+-- bodega
+select numero as n1 from guias where id='00000000-0000-0000-0000-000000000001' \gset
+select numero as n2 from guias where id='00000000-0000-0000-0000-000000000002' \gset
+select t_como(:'B');
+select t_igual((select count(*) from guias),0::bigint,'bodega no lee la tabla');
+select t_igual(recibir_en_bodega(:'n1')->>'repetida','false','escaneo'); select t_igual(recibir_en_bodega(lower(:'n1'))->>'repetida','true','re-escaneo');
+select t_falla($$select despachar('{"id":"00000000-0000-0000-0000-0000000000d1","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","guias":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}')$$,'No están en tu bodega');
+select recibir_en_bodega('001-001-000000002');
+select despachar('{"id":"00000000-0000-0000-0000-0000000000d1","provincia_destino":"09","placa":"pba-1234","chofer":"Ch","ayudante":"Courier","courier_id":"00000000-0000-0000-0000-0000000000a4","costo_viaje":8,"guias":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}');
+select t_igual(recibir_en_bodega(:'n1', now() - interval '1 hour')->>'atrasada','true','lectura atrasada no retrocede');
+-- courier
+select t_como(:'C');
+select t_igual(jsonb_array_length(mis_entregas()),2,'ruta');
+select t_falla($$insert into storage.objects(bucket_id,name) values('entregas','00000000-0000-0000-0000-000000000004/x/paquete.jpg')$$,'row-level');
+\set E '"id":"00000000-0000-0000-0000-0000000000e2","guia_id":"00000000-0000-0000-0000-000000000002","recibe_nombre":"María Vera","lat":-2.17,"lng":-79.92,"entregado_en":"2026-01-01T10:00:00-05:00"'
+select t_falla(format('select registrar_entrega(%L)','{'||:'E'||'}'),'Falta la foto');
+insert into storage.objects(bucket_id,name) select 'entregas','00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-0000000000e2/'||f||'.jpg' from unnest(array['paquete','receptor','guia_firmada']) f;
+select t_falla(format('select registrar_entrega(%L)','{'||:'E'||'}'),'cobrar \$12.68');
+select registrar_entrega(('{'||:'E'||',"cobro_monto":12.68,"cobro_forma":"efectivo"}')::jsonb);
+select t_igual(registrar_entrega(('{'||:'E'||'}')::jsonb)->>'repetida','true','entrega idempotente');
+select reportar_novedad('00000000-0000-0000-0000-000000000001','Local cerrado',now());
+select t_igual(jsonb_array_length(mis_entregas()),1,'queda una');
+-- público
+reset role; set role anon; select t_como('');
+select t_igual(rastrear_guia('001-001-000000002')->'entrega'->>'recibio','M. V.','iniciales');
+select t_igual((rastrear_guia(:'n1')::text ~ 'Remitente|Destino Prueba|Placa|12.68|Local cerrado'),false,'sin datos sensibles');
+select t_falla('select * from guias','permission denied'); select t_falla($$select mi_rol()$$,'permission denied');
+-- caja, cierre y tablero
+reset role; set role authenticated; select t_como(:'O');
+select cerrar_caja(hoy_ec_t, 12.68) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
+select t_igual((select diferencia from cierres_caja),0::numeric,'cuadre');
+select registrar_cobro('00000000-0000-0000-0000-000000000004',5,'transferencia');
+select t_igual((select count(*) from pagos where recibido_en > now()),1::bigint,'cobro tras cierre pasa al día siguiente');
+select t_falla($$select anular_guia('00000000-0000-0000-0000-000000000004','error de datos')$$,'solo el administrador');
+select t_como(:'A'); select anular_guia('00000000-0000-0000-0000-000000000004','error de datos');
+select t_igual((select sum(monto) from pagos where guia_id='00000000-0000-0000-0000-000000000004'),0::numeric,'devolución');
+select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'totales'->>'ingresos')::numeric,25.36,'ingresos sin anuladas');
+select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'provincias'->0->>'margen')::numeric,17.36,'margen');
+select guardar_firma('firma.p12','secreta','2027-01-01');
+reset role; select t_igual((select v from vault.s),'secreta','vault');
+\echo 'OK: todas las pruebas pasaron'

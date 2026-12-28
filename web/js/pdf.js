@@ -1,0 +1,53 @@
+// Documentos: etiqueta térmica 100×150 mm (una por bulto), factura/RIDE, reportes PDF y Excel.
+import { cargar, guardarArchivo, dinero, fecha, fechaHora, CONDICION, FORMAS, TIPO_ID } from './ui.js';
+import { barras } from './barcode.js';
+import { impuestos } from './sri.js';
+import { CONFIG } from './config.js';
+const pdf = async o => { await cargar('jspdf'); await cargar('autotable'); return new window.jspdf.jsPDF({ unit: 'mm', ...o }); };
+const linear = (d, txt, x, y, w, h) => { const { b, ancho } = barras(txt), k = w / ancho; d.setFillColor(0); b.forEach(([p, n]) => d.rect(x + p * k, y, n * k, h, 'F')); };
+export async function etiquetas(g) {
+  const d = await pdf({ format: [100, 150] });
+  for (let i = 1; i <= g.bultos; i++) {
+    if (i > 1) d.addPage([100, 150]);
+    const T = (t, x, y, s, b, o) => { d.setFontSize(s); d.setFont('helvetica', b ? 'bold' : 'normal'); d.text(t, x, y, o); }, corta = (t, w, n) => d.splitTextToSize(String(t || ''), w).slice(0, n);
+    T(CONFIG.marca, 6, 11, 14, 1); T(`Bulto ${i} de ${g.bultos}`, 94, 11, 12, 1, { align: 'right' }); d.setLineWidth(.5); d.line(6, 15, 94, 15);
+    T('Destino', 6, 21, 9); T(corta(g.ciudad_destino.toUpperCase(), 88, 1), 6, 31, 26, 1);
+    T('Para', 6, 39, 9); T(corta(g.destinatario_nombre, 88, 1), 6, 45, 13, 1); T(corta(`${g.direccion_destino}${g.referencia_destino ? '. ' + g.referencia_destino : ''}`, 88, 2), 6, 51, 10); T(g.destinatario_telefono || '', 6, 61, 11, 1);
+    d.line(6, 65, 94, 65); T(`De: ${corta(g.remitente.razon_social, 80, 1)}`, 6, 71, 10); T(corta(g.descripcion, 88, 1), 6, 77, 10); T(fechaHora(g.creado_en), 94, 71, 9, 0, { align: 'right' });
+    if (g.fragil) { d.setFillColor(0); d.rect(6, 82, 42, 12, 'F'); d.setTextColor(255); T('FRÁGIL', 27, 90.5, 19, 1, { align: 'center' }); d.setTextColor(0); }
+    if (g.condicion === 'al_cobro') { d.rect(52, 82, 42, 12); T(`COBRAR ${dinero(g.total)}`, 73, 89.8, 13, 1, { align: 'center' }); }
+    linear(d, g.numero, 14, 99, 72, 28); T(g.numero, 50, 134, 16, 1, { align: 'center' });
+    T('Recibí conforme (firma y cédula):', 6, 141, 8); d.setLineWidth(.2); d.line(50, 145, 94, 145);
+  }
+  await guardarArchivo(`Etiqueta ${g.numero}.pdf`, d.output('blob'));
+}
+export async function ride(g, e) {
+  const f = g.factura, d = await pdf({ format: 'a4' });
+  const T = (t, x, y, s = 9, b, o) => { d.setFontSize(s); d.setFont('helvetica', b ? 'bold' : 'normal'); d.text(t, x, y, o); };
+  try { const b = await (await fetch('icon-512.png')).blob(), u = await new Promise(o => { const r = new FileReader(); r.onload = () => o(r.result); r.readAsDataURL(b); }); d.addImage(u, 'PNG', 82, 10, 22, 22); } catch { /* sin logo si no carga */ }
+  T(e.nombre_comercial, 15, 22, 18, 1); T([e.razon_social, 'Matriz: ' + e.direccion_matriz, 'Sucursal: ' + g.oficina.direccion, 'Obligado a llevar contabilidad: ' + (e.obligado_contabilidad ? 'SÍ' : 'NO')], 15, 30);
+  T('FACTURA', 110, 20, 14, 1); T(['RUC: ' + e.ruc, 'No. ' + f.numero, 'Emisión: ' + fecha(f.fecha_emision), 'Ambiente: ' + (+f.ambiente === 2 ? 'PRODUCCIÓN' : 'PRUEBAS'), 'Clave de acceso:'], 110, 27);
+  linear(d, f.clave_acceso, 110, 49, 85, 11); T(f.clave_acceso, 152.5, 64, 7.5, 0, { align: 'center' });
+  const ok = f.estado_sri === 'autorizada' && +f.ambiente === 2;
+  if (!ok) { d.setDrawColor(180, 0, 0); d.setTextColor(180, 0, 0); d.rect(15, 50, 85, 13); T(['DOCUMENTO SIN VALIDEZ TRIBUTARIA', 'Borrador: no autorizado por el SRI'], 57.5, 55.5, 10, 1, { align: 'center' }); d.setTextColor(0); d.setDrawColor(0); }
+  T([`Cliente: ${f.comprador_razon_social}`, `${TIPO_ID[f.comprador_tipo]}: ${f.comprador_identificacion}`, `Dirección: ${f.comprador_direccion || '-'}`, `Guía: ${g.numero}`], 15, 73);
+  d.autoTable({ startY: 92, head: [['Código', 'Descripción', 'Cant.', 'P. unitario', 'Descuento', 'Total']], body: f.detalles.map(l => [l.servicio, l.descripcion, l.cantidad, (+l.precio_unitario).toFixed(2), (+l.descuento).toFixed(2), (+l.base).toFixed(2)]), headStyles: { fillColor: [0, 107, 44] }, styles: { fontSize: 9 }, columnStyles: { 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } } });
+  d.autoTable({ startY: d.lastAutoTable.finalY + 4, margin: { left: 120 }, theme: 'plain', styles: { fontSize: 9, cellPadding: 1.2 }, columnStyles: { 1: { halign: 'right' } }, body: [...impuestos(f.detalles).flatMap(i => [[`Subtotal IVA ${i.tarifa}%`, i.base.toFixed(2)], ...(i.tarifa ? [[`IVA ${i.tarifa}%`, i.valor.toFixed(2)]] : [])]), ['Descuento', (+f.total_descuento).toFixed(2)], [{ content: 'VALOR TOTAL', styles: { fontStyle: 'bold' } }, { content: (+f.importe_total).toFixed(2), styles: { fontStyle: 'bold' } }]] });
+  await guardarArchivo(`Factura ${f.numero}${ok ? '' : ' borrador'}.pdf`, d.output('blob'));
+}
+const COL = ['Fecha', 'Guía', 'Factura', 'Cliente', 'Condición', 'Forma', 'Referencia', 'Oficina', 'Registró', 'Monto'];
+const fila = p => [fechaHora(p.en), p.guia, p.factura || '', p.cliente, CONDICION[p.condicion], FORMAS[p.forma], p.referencia || '', p.oficina, p.usuario || '', +p.monto];
+export async function cajaPDF(r, titulo, resumen) {
+  const d = await pdf({ format: 'a4', orientation: 'landscape' });
+  d.setFontSize(16); d.text(`${CONFIG.marca}: reporte de caja`, 14, 16); d.setFontSize(10); d.text(titulo, 14, 23); const op = { headStyles: { fillColor: [0, 107, 44] }, styles: { fontSize: 8 } };
+  d.autoTable({ ...op, startY: 28, tableWidth: 110, head: [['Resumen', 'Valor']], body: resumen.map(([a, b]) => [a, dinero(b)]), columnStyles: { 1: { halign: 'right' } } });
+  d.autoTable({ ...op, startY: d.lastAutoTable.finalY + 6, head: [COL], body: r.pagos.map(fila).map(f => [...f.slice(0, 9), dinero(f[9])]), columnStyles: { 9: { halign: 'right' } } });
+  if (r.pendientes.length) d.autoTable({ ...op, startY: d.lastAutoTable.finalY + 6, head: [['Por cobrar', 'Guía', 'Cliente', 'Condición', 'Saldo']], body: r.pendientes.map(p => [fechaHora(p.en), p.guia, p.cliente, CONDICION[p.condicion], dinero(p.saldo)]) });
+  await guardarArchivo(`Caja ${titulo.replace(/[^\p{L}\d -]/gu, ' ')}.pdf`, d.output('blob'));
+}
+export async function cajaExcel(r, titulo, resumen) {
+  await cargar('xlsx'); const X = window.XLSX, w = X.utils.book_new(), hoja = (n, a, an) => { const h = X.utils.aoa_to_sheet(a); h['!cols'] = an.map(wch => ({ wch })); X.utils.book_append_sheet(w, h, n); };
+  hoja('Resumen', [[titulo], [], ['Concepto', 'Valor USD'], ...resumen], [38, 14]); hoja('Ingresos', [COL, ...r.pagos.map(fila)], [16, 15, 19, 26, 11, 14, 16, 12, 22, 10]);
+  hoja('Por cobrar', [['Fecha', 'Guía', 'Cliente', 'Condición', 'Saldo'], ...r.pendientes.map(p => [fechaHora(p.en), p.guia, p.cliente, CONDICION[p.condicion], +p.saldo])], [16, 15, 26, 11, 10]);
+  await guardarArchivo(`Caja ${titulo.replace(/[^\p{L}\d -]/gu, ' ')}.xlsx`, new Blob([X.write(w, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+}
