@@ -25,6 +25,7 @@ export const opciones = (o, sel) => Object.entries(o).map(([k, v]) => html`<opti
 let tAviso;
 export function aviso(txt, malo) {
   const a = document.getElementById('aviso');
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(a);        // visible también sobre una ventana abierta
   a.textContent = txt; a.className = 'ver' + (malo ? ' malo' : ''); a.setAttribute('role', malo ? 'alert' : 'status');
   clearTimeout(tAviso); tAviso = setTimeout(() => a.className = '', malo ? 6000 : 3500);
 }
@@ -51,7 +52,7 @@ export async function alEnviar(form, fn) {
 }
 export function dialogo(contenido) {
   const d = document.createElement('dialog'); d.innerHTML = String(contenido); document.body.append(d);
-  d.addEventListener('close', () => d.remove()); d.addEventListener('click', e => { if (e.target.closest('[data-cerrar]')) d.close(); });
+  d.addEventListener('close', () => { const v = d.querySelector('#aviso'); if (v) document.body.append(v); d.remove(); }); d.addEventListener('click', e => { if (e.target.closest('[data-cerrar]')) d.close(); });
   d.showModal(); return d;
 }
 const cargados = {};

@@ -10,11 +10,11 @@ Deno.serve(async (req) => {
   if (rol !== "admin") return r("Solo el administrador crea usuarios");
   const { nombre, correo, clave, rol: nuevo, oficina_id } = await req.json().catch(() => ({}));
   if (!nombre || !/^\S+@\S+\.\S+$/.test(correo ?? "") || (clave ?? "").length < 8) return r("Completa nombre, correo y una contraseña de al menos 8 caracteres");
-  if (!["admin", "oficina", "bodega", "courier"].includes(nuevo) || (nuevo !== "admin" && !oficina_id)) return r("Elige el rol y la oficina");
+  if (!["admin", "oficina", "bodega", "courier"].includes(nuevo) || (["oficina", "bodega"].includes(nuevo) && !oficina_id)) return r("Elige el rol y la oficina");
   const srv = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, op);
   const { data, error } = await srv.auth.admin.createUser({ email: correo, password: clave, email_confirm: true });
   if (error) return r(/already/i.test(error.message) ? "Ese correo ya tiene usuario" : "No se pudo crear el usuario: " + error.message);
-  const p = await srv.from("perfiles").insert({ id: data.user.id, nombre, rol: nuevo, oficina_id: oficina_id || null });
+  const p = await srv.from("perfiles").insert({ id: data.user.id, nombre, rol: nuevo, oficina_id: nuevo === "courier" ? null : oficina_id || null });
   if (p.error) { await srv.auth.admin.deleteUser(data.user.id); return r("No se pudo asignar el rol: " + p.error.message); }
   return r(null);
 });

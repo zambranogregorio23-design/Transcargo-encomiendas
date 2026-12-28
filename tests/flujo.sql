@@ -15,7 +15,7 @@ grant execute on function t_como(text), t_falla(text,text), t_igual(anyelement,a
 \set O2 '00000000-0000-0000-0000-0000000000a5'
 insert into auth.users values (:'A'),(:'O'),(:'B'),(:'C'),(:'O2');
 insert into perfiles select u::uuid, n, r::rol_usuario, (select id from oficinas where codigo = o) from (values
- (:'A','Admin','admin',null),(:'O','Oficina UIO','oficina','UIO'),(:'B','Bodega UIO','bodega','UIO'),(:'C','Courier','courier','GYE'),(:'O2','Oficina GYE','oficina','GYE')) v(u,n,r,o);
+ (:'A','Admin','admin',null),(:'O','Oficina UIO','oficina','UIO'),(:'B','Bodega UIO','bodega','UIO'),(:'C','Courier','courier',null),(:'O2','Oficina GYE','oficina','GYE')) v(u,n,r,o);
 -- vector de módulo 11 calculado aparte
 select t_igual(modulo11('41261533'), 6, 'modulo11');
 set role authenticated;
@@ -68,11 +68,15 @@ select t_igual((select count(*) from guias),0::bigint,'bodega no lee la tabla');
 select t_igual(recibir_en_bodega(:'n1')->>'repetida','false','escaneo'); select t_igual(recibir_en_bodega(lower(:'n1'))->>'repetida','true','re-escaneo');
 select t_falla($$select despachar('{"id":"00000000-0000-0000-0000-0000000000d1","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","guias":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}')$$,'No están en tu bodega');
 select recibir_en_bodega('001-001-000000002');
-select despachar('{"id":"00000000-0000-0000-0000-0000000000d1","provincia_destino":"09","placa":"pba-1234","chofer":"Ch","ayudante":"Courier","courier_id":"00000000-0000-0000-0000-0000000000a4","costo_viaje":8,"guias":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}');
+select despachar('{"id":"00000000-0000-0000-0000-0000000000d1","provincia_destino":"09","placa":"pba-1234","chofer":"Ch","ayudante":"Courier","costo_viaje":8,"guias":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}');
 select t_igual(recibir_en_bodega(:'n1', now() - interval '1 hour')->>'atrasada','true','lectura atrasada no retrocede');
 -- courier
 select t_como(:'C');
-select t_igual(jsonb_array_length(mis_entregas()),2,'ruta');
+select t_igual(jsonb_array_length(mis_entregas()),0,'sin asignar no ve nada');
+select t_falla($$select asignar_courier(array['00000000-0000-0000-0000-000000000001'::uuid],'00000000-0000-0000-0000-0000000000a4')$$,'permiso');
+select t_como(:'A'); select t_igual(asignar_courier(array['00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002']::uuid[],'00000000-0000-0000-0000-0000000000a4'),2,'gerencia asigna');
+select t_falla($$select asignar_courier(array['00000000-0000-0000-0000-000000000001']::uuid[],'00000000-0000-0000-0000-0000000000a3')$$,'courier no es válido');
+select t_como(:'C'); select t_igual(jsonb_array_length(mis_entregas()),2,'ruta');
 select t_falla($$insert into storage.objects(bucket_id,name) values('entregas','00000000-0000-0000-0000-000000000004/x/paquete.jpg')$$,'row-level');
 \set E '"id":"00000000-0000-0000-0000-0000000000e2","guia_id":"00000000-0000-0000-0000-000000000002","recibe_nombre":"María Vera","lat":-2.17,"lng":-79.92,"entregado_en":"2026-01-01T10:00:00-05:00"'
 select t_falla(format('select registrar_entrega(%L)','{'||:'E'||'}'),'Falta la foto');
@@ -80,6 +84,21 @@ insert into storage.objects(bucket_id,name) select 'entregas','00000000-0000-000
 select t_falla(format('select registrar_entrega(%L)','{'||:'E'||'}'),'cobrar \$12.68');
 select registrar_entrega(('{'||:'E'||',"cobro_monto":12.68,"cobro_forma":"efectivo"}')::jsonb);
 select t_igual(registrar_entrega(('{'||:'E'||'}')::jsonb)->>'repetida','true','entrega idempotente');
+-- caja del courier: no entra a ninguna oficina hasta liquidarse en la matriz
+select t_igual((mi_caja()->'cobros'->0->>'monto')::numeric,12.68,'cobro en su caja'); select t_falla($$select couriers_por_liquidar()$$,'matriz');
+select mi_caja()->'cobros'->0->>'id' as pg \gset
+select t_como(:'O'); select t_igual(jsonb_array_length(reporte_caja('2020-01-01','2030-01-01')->'pagos'),1,'la caja aún no lo cuenta');
+select t_como(:'O2'); select t_falla($$select couriers_por_liquidar()$$,'matriz');
+select t_como(:'O'); select t_igual(jsonb_array_length(couriers_por_liquidar()),1,'matriz lo ve');
+select t_falla(format('select liquidar_courier(%L)','{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","efectivo_recibido":10,"pagos":["'||:'pg'||'"]}'),'diferencia de \$-2.68');
+select liquidar_courier(('{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","efectivo_recibido":12.68,"pagos":["'||:'pg'||'"]}')::jsonb);
+select t_igual(liquidar_courier('{"id":"00000000-0000-0000-0000-0000000000b1"}')->>'repetida','true','liquidación idempotente');
+select t_falla(format('select liquidar_courier(%L)','{"id":"00000000-0000-0000-0000-0000000000b2","courier_id":"00000000-0000-0000-0000-0000000000a4","efectivo_recibido":12.68,"pagos":["'||:'pg'||'"]}'),'cambiaron');
+select t_igual(jsonb_array_length(reporte_caja('2020-01-01','2030-01-01')->'pagos'),2,'ya entró a la matriz');
+select t_como(:'A'); select t_igual((select codigo::text from oficinas where es_matriz),'UIO','primera oficina = matriz');
+update oficinas set es_matriz = true where codigo = 'GYE'; select t_igual((select string_agg(codigo,',') from oficinas where es_matriz),'GYE','cambio de matriz');
+update oficinas set es_matriz = true where codigo = 'UIO';
+select t_como(:'C');
 select reportar_novedad('00000000-0000-0000-0000-000000000001','Local cerrado',now());
 select t_igual(jsonb_array_length(mis_entregas()),1,'queda una');
 -- público
@@ -89,7 +108,7 @@ select t_igual((rastrear_guia(:'n1')::text ~ 'Remitente|Destino Prueba|Placa|12.
 select t_falla('select * from guias','permission denied'); select t_falla($$select mi_rol()$$,'permission denied');
 -- caja, cierre y tablero
 reset role; set role authenticated; select t_como(:'O');
-select cerrar_caja(hoy_ec_t, 12.68) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
+select cerrar_caja(hoy_ec_t, 25.36) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
 select t_igual((select diferencia from cierres_caja),0::numeric,'cuadre');
 select registrar_cobro('00000000-0000-0000-0000-000000000004',5,'transferencia');
 select t_igual((select count(*) from pagos where recibido_en > now()),1::bigint,'cobro tras cierre pasa al día siguiente');
