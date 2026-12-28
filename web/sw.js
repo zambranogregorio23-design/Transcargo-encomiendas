@@ -1,5 +1,5 @@
 // Guarda la app completa para abrirla sin señal. Sube VERSION en cada despliegue.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const ARCHIVOS = ['./', 'css/app.css', 'marca.svg', 'camion.svg', 'fonts/saira-latin-wdth-normal.woff2', 'fonts/saira-latin-wdth-italic.woff2', 'icon-192.png', 'manifest.webmanifest', ...['app', 'config', 'ui', 'sri', 'barcode', 'scanner', 'offline', 'pdf', 'data/demo', 'data/supabase', 'views/rastreo', 'views/oficina', 'views/recoleccion', 'views/asignacion', 'views/nomina', 'views/bodega', 'views/courier', 'views/gestion'].map(f => `js/${f}.js`), ...['zxing', 'supabase', 'jspdf', 'autotable', 'xlsx'].map(f => `vendor/${f}.js`)];
 addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS)).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== VERSION).map(x => caches.delete(x)))).then(() => clients.claim())));
