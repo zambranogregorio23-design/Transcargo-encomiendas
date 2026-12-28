@@ -103,20 +103,39 @@ select t_falla($$insert into storage.objects(bucket_id,name) values('entregas','
 \set E '"id":"00000000-0000-0000-0000-0000000000e2","guia_id":"00000000-0000-0000-0000-000000000002","recibe_nombre":"María Vera","lat":-2.17,"lng":-79.92,"entregado_en":"2026-01-01T10:00:00-05:00"'
 select t_falla(format('select registrar_entrega(%L)','{'||:'E'||'}'),'Falta la foto');
 insert into storage.objects(bucket_id,name) select 'entregas','00000000-0000-0000-0000-000000000002/00000000-0000-0000-0000-0000000000e2/'||f||'.jpg' from unnest(array['paquete','receptor','guia_firmada']) f;
+select t_falla(format('select registrar_entrega(%L)','{'||replace(:'E','"lat":-2.17,"lng":-79.92,','')||'}'),'entrega_con_ubicacion');
 select t_falla(format('select registrar_entrega(%L)','{'||:'E'||'}'),'cobrar \$12.68');
 select registrar_entrega(('{'||:'E'||',"cobro_monto":12.68,"cobro_forma":"efectivo"}')::jsonb);
 select t_igual(registrar_entrega(('{'||:'E'||'}')::jsonb)->>'repetida','true','entrega idempotente');
+-- gastos del courier y verificación de la guía firmada
+select registrar_gasto('{"id":"00000000-0000-0000-0000-0000000000c7","categoria":"Peaje","monto":2,"gastado_en":"2026-01-01T09:00:00-05:00"}');
+select t_igual(registrar_gasto('{"id":"00000000-0000-0000-0000-0000000000c7","categoria":"Peaje","monto":2,"gastado_en":"2026-01-01T09:00:00-05:00"}')->>'repetido','true','gasto idempotente');
+select registrar_gasto('{"id":"00000000-0000-0000-0000-0000000000c8","categoria":"Alimentación","monto":3,"gastado_en":"2026-01-01T09:00:00-05:00"}');
+select registrar_gasto('{"id":"00000000-0000-0000-0000-0000000000c9","categoria":"Parqueo","monto":1,"gastado_en":"2026-01-01T09:00:00-05:00"}'); select quitar_gasto('00000000-0000-0000-0000-0000000000c9');
+select t_falla($$select registrar_gasto('{"id":"00000000-0000-0000-0000-0000000000ca","categoria":"Otro","monto":1,"gastado_en":"2026-01-01T09:00:00-05:00"}')$$,'check');
+select t_igual(jsonb_array_length(mi_caja()->'gastos'),2,'gastos en su caja'); select t_falla($$select verificar_entrega('001-001-000000002')$$,'matriz');
+select t_como(:'O2'); select t_falla($$select verificar_entrega('001-001-000000002')$$,'matriz');
+reset role; select t_igual(constancia_entrega('001-001-000000002','0926687856')->>'error','La oficina aún está verificando la constancia','constancia antes de verificar'); set role authenticated;
+select t_como(:'O'); select t_igual(jsonb_array_length(entregas_por_verificar()),1,'por verificar'); select t_falla(format('select verificar_entrega(%L)',:'n1'),'aún no tiene entrega');
+select t_igual(verificar_entrega('001-001-000000002')->>'recibio','María Vera','verificación por escaneo'); select t_igual(verificar_entrega('001-001-000000002')->>'repetida','true','re-escaneo de verificación');
+select t_falla($$select constancia_entrega('001-001-000000002','0926687856')$$,'permission denied');
+reset role; select t_igual(constancia_entrega('001-001-000000002','0926687856')->>'recibio','María Vera','el cliente ve quién recibió'); select t_igual(jsonb_array_length(constancia_entrega('001-001-000000002','1710034065')->'fotos'),3,'y las fotos');
+select t_igual(constancia_entrega('001-001-000000002','1111111111')->>'error' like 'El dato no%',true,'dato ajeno') from generate_series(1,6); select t_igual(constancia_entrega('001-001-000000002','0926687856')->>'error' like 'Demasiados%',true,'freno de intentos');
+set role authenticated; select t_como(:'O'); select t_igual((select count(*) from empleados),0::bigint,'la oficina no ve la nómina');
+select t_como(:'A'); insert into empleados(nombre,cedula,cargo,sueldo) values ('Chofer Prueba','1710034065','Chofer',600); select t_como(:'B'); select t_igual(personal_viaje()->0->>'nombre','Chofer Prueba','nombres para el viaje');
+select t_como(:'C');
 -- caja del courier: no entra a ninguna oficina hasta liquidarse en la matriz
 select t_igual((mi_caja()->'cobros'->0->>'monto')::numeric,12.68,'cobro en su caja'); select t_falla($$select couriers_por_liquidar()$$,'matriz');
 select mi_caja()->'cobros'->0->>'id' as pg \gset
 select t_como(:'O'); select t_igual(jsonb_array_length(reporte_caja('2020-01-01','2030-01-01')->'pagos'),1,'la caja aún no lo cuenta');
 select t_como(:'O2'); select t_falla($$select couriers_por_liquidar()$$,'matriz');
 select t_como(:'O'); select t_igual(jsonb_array_length(couriers_por_liquidar()),1,'matriz lo ve');
-select t_falla(format('select liquidar_courier(%L)','{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","efectivo_recibido":10,"pagos":["'||:'pg'||'"]}'),'diferencia de \$-2.68');
-select liquidar_courier(('{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","efectivo_recibido":12.68,"pagos":["'||:'pg'||'"]}')::jsonb);
+select t_falla(format('select liquidar_courier(%L)','{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","gastos":["00000000-0000-0000-0000-0000000000c7"],"rechazados":["00000000-0000-0000-0000-0000000000c8"],"efectivo_recibido":10,"pagos":["'||:'pg'||'"]}'),'diferencia de \$-0.68');
+select liquidar_courier(('{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","gastos":["00000000-0000-0000-0000-0000000000c7"],"rechazados":["00000000-0000-0000-0000-0000000000c8"],"efectivo_recibido":10.68,"pagos":["'||:'pg'||'"]}')::jsonb);
 select t_igual(liquidar_courier('{"id":"00000000-0000-0000-0000-0000000000b1"}')->>'repetida','true','liquidación idempotente');
 select t_falla(format('select liquidar_courier(%L)','{"id":"00000000-0000-0000-0000-0000000000b2","courier_id":"00000000-0000-0000-0000-0000000000a4","efectivo_recibido":12.68,"pagos":["'||:'pg'||'"]}'),'cambiaron');
 select t_igual(jsonb_array_length(reporte_caja('2020-01-01','2030-01-01')->'pagos'),2,'ya entró a la matriz');
+select t_igual((reporte_caja('2020-01-01','2030-01-01')->'gastos'->0->>'monto')::numeric,2::numeric,'gasto aprobado sale de la caja'); select t_igual((cuenta_courier('00000000-0000-0000-0000-0000000000a4','2020-01-01','2030-01-01')->'gastos'->1->>'estado'),'rechazado','cuenta del courier');
 select t_como(:'A'); select t_igual((select codigo::text from oficinas where es_matriz),'UIO','primera oficina = matriz');
 update oficinas set es_matriz = true where codigo = 'GYE'; select t_igual((select string_agg(codigo,',') from oficinas where es_matriz),'GYE','cambio de matriz');
 update oficinas set es_matriz = true where codigo = 'UIO';
@@ -130,7 +149,7 @@ select t_igual((rastrear_guia(:'n1')::text ~ 'Remitente|Destino Prueba|Placa|12.
 select t_falla('select * from guias','permission denied'); select t_falla($$select mi_rol()$$,'permission denied');
 -- caja, cierre y tablero
 reset role; set role authenticated; select t_como(:'O');
-select cerrar_caja(hoy_ec_t, 25.36) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
+select cerrar_caja(hoy_ec_t, 23.36) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
 select t_igual((select diferencia from cierres_caja),0::numeric,'cuadre');
 select registrar_cobro('00000000-0000-0000-0000-000000000004',5,'transferencia');
 select t_igual((select count(*) from pagos where recibido_en > now()),1::bigint,'cobro tras cierre pasa al día siguiente');

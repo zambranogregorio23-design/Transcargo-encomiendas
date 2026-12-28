@@ -7,8 +7,8 @@ const cliente = async () => { if (!sb) { await cargar('supabase'); sb = window.s
 const listo = ({ data, error, status }) => { if (error) { const e = new Error(error.message); e.red = status === 0 || status >= 500 || /fetch/i.test(error.message); throw e; } return data; };
 const rpc = async (f, a) => listo(await (await cliente()).rpc(f, a));
 const tabla = async t => (await cliente()).from(t);
-async function subir(ruta, foto) {
-  const { error } = await (await cliente()).storage.from('entregas').upload(ruta, foto, { contentType: 'image/jpeg' });
+async function subir(ruta, foto, bucket = 'entregas') {
+  const { error } = await (await cliente()).storage.from(bucket).upload(ruta, foto, { contentType: 'image/jpeg' });
   if (!error || +error.statusCode === 409 || /exists/i.test(error.message)) return true;      // ya subió en un intento anterior
   if (/row-level|unauthorized/i.test(error.message)) return false;                              // ya registrada o no asignada: la función da el motivo exacto
   const e = new Error('No se pudo subir la foto'); e.red = true; throw e;
@@ -61,6 +61,15 @@ export const api = {
   async porEnviar() { return listo(await (await tabla('guias')).select('id,numero,destinatario_nombre,ciudad_destino,bultos,fragil,bodega_destino_id,enviada_bodega_en').eq('estado', 'generada').order('creado_en').limit(500)); },
   enviarABodega: (guias, bodega) => rpc('enviar_a_bodega', { p_guias: guias, p_bodega: bodega }),
   async vehiculos() { const v = listo(await (await tabla('despachos')).select('placa,chofer').order('salida_en', { ascending: false }).limit(200)); return [...new Map(v.reverse().map(x => [x.placa, x])).values()]; },
+  async constancia(x) { const { data, error } = await (await cliente()).functions.invoke('constancia', { body: x }); if (error) throw new Error('No se pudo consultar'); return data; },
+  async empleados() { return listo(await (await tabla('empleados')).select('*').order('nombre')); },
+  async guardarEmpleado(e) { const { error } = await (await tabla('empleados')).upsert(e); if (error) throw new Error(/duplicate/i.test(error.message) ? (/perfil/.test(error.message) ? 'Ese usuario ya está unido a otro empleado' : 'Ya existe un empleado con esa cédula') : error.message); },
+  personalViaje: () => rpc('personal_viaje'), cuentaCourier: (c, d, h) => rpc('cuenta_courier', { p_courier: c, p_desde: d, p_hasta: h }),
+  async gasto({ foto, courier_id, ...p }) { if (foto) await subir(`${courier_id}/${p.id}.jpg`, foto, 'gastos'); return rpc('registrar_gasto', { p: { ...p, con_foto: !!foto } }); },
+  quitarGasto: id => rpc('quitar_gasto', { p_id: id }),
+  async fotoGasto(g) { return (await (await cliente()).storage.from('gastos').createSignedUrl(g.foto_ruta, 600)).data?.signedUrl; },
+  porVerificar: () => rpc('entregas_por_verificar'),
+  async verificar(c) { const e = await rpc('verificar_entrega', { p_codigo: c }); for (const f of e.fotos || []) f.url = (await sb.storage.from('entregas').createSignedUrl(f.ruta, 600)).data?.signedUrl; return e; },
   viajes: () => rpc('viajes'), corregirViaje: p => rpc('corregir_viaje', { p }),
   despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),
   async entregar({ fotos, ...p }) {

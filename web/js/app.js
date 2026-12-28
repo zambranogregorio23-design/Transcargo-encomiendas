@@ -4,6 +4,7 @@ import { iniciarCola, cola, alCambiar, red, forzarSync, kv } from './offline.js'
 import rastreo from './views/rastreo.js';
 import { nueva, guias, detalle, clientes } from './views/oficina.js';
 import { asignar, miCaja } from './views/asignacion.js';
+import { nomina, verificar } from './views/nomina.js';
 import { recolecciones } from './views/recoleccion.js';
 import { recepcion, despacho, salida, viajes } from './views/bodega.js';
 import { ruta, entrega, recoger } from './views/courier.js';
@@ -11,8 +12,10 @@ import { caja, gerencia, ajustes } from './views/gestion.js';
 
 const { api } = await import(DEMO ? './data/demo.js' : './data/supabase.js');
 // cada rol ve solo sus pantallas; la base de datos vuelve a exigirlo
-const MENU = { admin: ['gerencia', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'clientes', 'caja'], bodega: ['recepcion', 'despacho', 'viajes'], courier: ['ruta', 'micaja'] };
-const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], salida: ['A bodega', salida], micaja: ['Mi caja', miCaja] };
+const MENU = { admin: ['gerencia', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'verificar', 'nomina', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'clientes', 'caja', 'verificar'], bodega: ['recepcion', 'despacho', 'viajes'], courier: ['ruta', 'micaja'] };
+const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], nomina: ['Nómina', nomina], verificar: ['Verificar', verificar], salida: ['A bodega', salida], micaja: ['Mi caja', miCaja] };
+// verificar guías firmadas es solo de la oficina matriz y de gerencia
+const menu = u => MENU[u.rol].filter(k => k !== 'verificar' || u.rol === 'admin' || u.oficina?.es_matriz);
 const app = document.getElementById('app'); let yo = null, limpiar, turno = 0;
 export const LOGO = html`<img src="marca.svg" alt="" width="75" height="46"><span><b>TRANSCARGO S.A</b><small>${CONFIG.giro}</small></span>`;
 export const ir = h => { if (location.hash === '#' + h) pintar(); else location.hash = h; };
@@ -24,7 +27,7 @@ async function pintar() {
   if (!r || r === 'rastreo') return marco(false, el => rastreo(el, api, arg));
   if (!yo) { try { yo = await api.sesion(); } catch (e) { aviso(e.message, true); } if (n !== turno) return; if (yo) iniciar(); }
   if (!yo) return marco(false, ingreso);
-  const m = MENU[yo.rol], v = r === 'guia' && ['admin', 'oficina'].includes(yo.rol) ? detalle : r === 'entrega' && yo.rol === 'courier' ? entrega : r === 'recoger' && yo.rol === 'courier' ? recoger : m.includes(r) ? VISTAS[r][1] : null;
+  const m = menu(yo), v = r === 'guia' && ['admin', 'oficina'].includes(yo.rol) ? detalle : r === 'entrega' && yo.rol === 'courier' ? entrega : r === 'recoger' && yo.rol === 'courier' ? recoger : m.includes(r) ? VISTAS[r][1] : null;
   if (!v) return location.replace('#' + m[0]);
   marco(true, el => v(el, api, arg, yo), r === 'guia' ? 'guias' : r === 'entrega' || r === 'recoger' ? 'ruta' : r);
 }
@@ -32,7 +35,7 @@ async function marco(dentro, vista, activa) {
   const n = turno;
   montar(app, html`<header class="top"><div><a class="logo" href="#rastreo">${LOGO}</a>${dentro ? html`<button class="b" data-a="salir">Salir</button>` : html`<a class="b" href="#ingreso">${yo ? 'Mi panel' : 'Ingreso'}</a>`}</div></header>
     ${DEMO && html`<div class="cinta"><div><span>Demostración con datos inventados${dentro ? `. Entraste como ${yo.nombre.replace(' (demo)', '')}` : ''}</span>${dentro && html`<button data-a="red">${red.simulada ? 'Recuperar señal' : 'Simular sin señal'}</button><button data-a="reiniciar">Reiniciar datos</button>`}</div></div>`}
-    <div id="cola"></div>${dentro && html`<nav class="tabs" aria-label="Secciones">${MENU[yo.rol].map(k => html`<a href="#${k}" ${k === activa ? crudo('aria-current="page"') : ''}>${VISTAS[k][0]}</a>`)}</nav>`}
+    <div id="cola"></div>${dentro && html`<nav class="tabs" aria-label="Secciones">${menu(yo).map(k => html`<a href="#${k}" ${k === activa ? crudo('aria-current="page"') : ''}>${VISTAS[k][0]}</a>`)}</nav>`}
     <div id="vista"><main><p class="nota">Cargando…</p></main></div>`, {
     async salir() { if ((await cola()).length) { aviso('Hay registros sin enviar. Conéctate y sincroniza antes de salir.', true); return; } await api.salir(); yo = null; ir('rastreo'); },
     async red() { red.simulada = !red.simulada; if (!red.simulada) await forzarSync(); pintar(); },

@@ -64,12 +64,21 @@ export async function cajaPDF(r, titulo, resumen) {
   d.setFontSize(16); d.text(`${CONFIG.marca}: reporte de caja`, 14, 16); d.setFontSize(10); d.text(titulo, 14, 23); const op = { headStyles: { fillColor: [0, 107, 44] }, styles: { fontSize: 8 } };
   d.autoTable({ ...op, startY: 28, tableWidth: 110, head: [['Resumen', 'Valor']], body: resumen.map(([a, b]) => [a, dinero(b)]), columnStyles: { 1: { halign: 'right' } } });
   d.autoTable({ ...op, startY: d.lastAutoTable.finalY + 6, head: [COL], body: r.pagos.map(fila).map(f => [...f.slice(0, 9), dinero(f[9])]), columnStyles: { 9: { halign: 'right' } } });
+  if (r.gastos.length) d.autoTable({ ...op, startY: d.lastAutoTable.finalY + 6, head: [['Gastos de couriers', 'Courier', 'Tipo', 'Detalle', 'Valor']], body: r.gastos.map(g => [fechaHora(g.en), g.courier, g.categoria, g.detalle || '', dinero(g.monto)]) });
   if (r.pendientes.length) d.autoTable({ ...op, startY: d.lastAutoTable.finalY + 6, head: [['Por cobrar', 'Guía', 'Cliente', 'Condición', 'Saldo']], body: r.pendientes.map(p => [fechaHora(p.en), p.guia, p.cliente, CONDICION[p.condicion], dinero(p.saldo)]) });
   await guardarArchivo(`Caja ${titulo.replace(/[^\p{L}\d -]/gu, ' ')}.pdf`, d.output('blob'));
 }
 export async function cajaExcel(r, titulo, resumen) {
   await cargar('xlsx'); const X = window.XLSX, w = X.utils.book_new(), hoja = (n, a, an) => { const h = X.utils.aoa_to_sheet(a); h['!cols'] = an.map(wch => ({ wch })); X.utils.book_append_sheet(w, h, n); };
   hoja('Resumen', [[titulo], [], ['Concepto', 'Valor USD'], ...resumen], [38, 14]); hoja('Ingresos', [COL, ...r.pagos.map(fila)], [16, 15, 19, 26, 11, 14, 16, 12, 22, 10]);
+  hoja('Gastos', [['Fecha', 'Courier', 'Tipo', 'Detalle', 'Monto'], ...r.gastos.map(g => [fechaHora(g.en), g.courier, g.categoria, g.detalle || '', +g.monto])], [16, 24, 16, 30, 10]);
   hoja('Por cobrar', [['Fecha', 'Guía', 'Cliente', 'Condición', 'Saldo'], ...r.pendientes.map(p => [fechaHora(p.en), p.guia, p.cliente, CONDICION[p.condicion], +p.saldo])], [16, 15, 26, 11, 10]);
   await guardarArchivo(`Caja ${titulo.replace(/[^\p{L}\d -]/gu, ' ')}.xlsx`, new Blob([X.write(w, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+}
+const libro = async (nombre, hojas) => { await cargar('xlsx'); const X = window.XLSX, w = X.utils.book_new(); for (const [n, filas, anchos] of hojas) { const h = X.utils.aoa_to_sheet(filas); h['!cols'] = anchos.map(wch => ({ wch })); X.utils.book_append_sheet(w, h, n); } await guardarArchivo(nombre, new Blob([X.write(w, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); };
+export const nominaExcel = (l, cat) => libro('Nomina de empleados.xlsx', [['Nómina', [['Nombre', 'Cédula', 'Cargo', 'Teléfono', 'Correo', 'Dirección', 'Oficina', 'Ingreso', 'Sueldo', 'Estado'], ...l.map(e => [e.nombre, e.cedula, e.cargo, e.telefono || '', e.correo || '', e.direccion || '', cat.oficinas.find(o => o.id === e.oficina_id)?.nombre || '', e.fecha_ingreso || '', e.sueldo == null ? '' : +e.sueldo, e.activo ? 'Activo' : 'Inactivo'])], [28, 14, 20, 14, 26, 30, 14, 12, 10, 10]]]);
+export function cuentaExcel(e, c, x) {
+  const s = l => l.reduce((a, y) => a + +y.monto, 0), g = c.gastos.filter(y => y.estado !== 'rechazado');
+  return libro(`Cuenta ${e.nombre.replace(/[^\p{L}\d ]/gu, '')} ${x.desde} a ${x.hasta}.xlsx`, [['Resumen', [[e.nombre], [`${x.desde} a ${x.hasta}`], [], ['Cobrado', s(c.cobros)], ['Gastos', s(g)], ['Cobros menos gastos', s(c.cobros) - s(g)], ['Entregas', c.entregas.total], ['Guías verificadas', c.entregas.verificadas]], [26, 14]],
+    ['Cobros', [['Fecha', 'Guía', 'Cliente', 'Forma', 'Estado', 'Monto'], ...c.cobros.map(y => [fechaHora(y.en), y.guia, y.cliente, FORMAS[y.forma], y.liquidado ? 'Liquidado' : 'Por liquidar', +y.monto])], [16, 15, 26, 14, 13, 10]], ['Gastos', [['Fecha', 'Tipo', 'Detalle', 'Estado', 'Monto'], ...c.gastos.map(y => [fechaHora(y.en), y.categoria, y.detalle || '', y.estado, +y.monto])], [16, 16, 30, 12, 10]]]);
 }

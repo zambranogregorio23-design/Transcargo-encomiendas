@@ -34,6 +34,7 @@ for f in tests/simular_supabase.sql supabase/migrations/*.sql supabase/seed.sql 
 |---|---|
 | `supabase/migrations/` | Tablas, funciones de negocio, permisos |
 | `supabase/functions/usuarios/` | Alta de personal por el administrador |
+| `supabase/functions/constancia/` | Nombre y fotos de la entrega para el cliente, previa confirmación de identidad |
 | `web/js/sri.js` | Clave de acceso, validaciones, IVA y XML |
 | `web/js/offline.js` | Cola de sincronización |
 | `web/js/scanner.js`, `barcode.js` | Lectura y generación de Code 128 |
