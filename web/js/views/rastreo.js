@@ -1,4 +1,4 @@
-import { html, crudo, montar, fechaHora, fecha, ESTADOS, aviso } from '../ui.js';
+import { html, crudo, montar, fechaHora, fecha, ESTADOS } from '../ui.js';
 import { CONFIG, DEMO } from '../config.js';
 const PASOS = [['recolectada', 'Recolectada'], ['generada', 'En oficina'], ['en_bodega', 'En bodega'], ['en_ruta', 'En ruta'], ['entregada', 'Entregada']];
 function tarjeta(g) {
@@ -20,11 +20,13 @@ export default async function (el, api, arg) {
     <section class="cont"><div><h2>¿Tienes carga por enviar?</h2><p>Escríbenos y programamos la recolección. ${CONFIG.frase}.</p><div class="bs">${CONFIG.whatsapp.map(([t, n]) => html`<a class="b" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent('Hola, quiero programar una recolección de carga.')}">WhatsApp ${t}</a>`)}</div></div></section><div class="pie">${CONFIG.giro} ${CONFIG.marca}</div>`, { ej: b => { i.value = b.dataset.n; return buscar(b.dataset.n); } });
   const i = el.querySelector('#cod'), r = el.querySelector('.res');
   async function buscar(c, callado) {
-    const g = await api.rastrear(c); codigo = g ? c : ''; const h = JSON.stringify(g); if (callado && h === huella) return; huella = h;
+    if (!callado) { codigo = ''; r.innerHTML = '<div class="tarj"><p style="margin:0"><b>Buscando tu envío…</b></p></div>'; }
+    let g; try { g = await api.rastrear(c); } catch (e) { if (!callado) r.innerHTML = '<div class="tarj"><h2>No pudimos consultar</h2><p>Revisa tu conexión y pulsa Rastrear otra vez.</p></div>'; throw e; }
+    codigo = g ? c : ''; const h = JSON.stringify(g); if (callado && h === huella) return; huella = h;
     r.innerHTML = String(g ? tarjeta(g) : html`<div class="tarj"><h2>No encontramos ese número</h2><p>Revisa que esté completo. La guía se ve como UIO000118402 y la factura como 001-001-000000123.</p></div>`);
   }
-  el.querySelector('form').addEventListener('submit', e => { e.preventDefault(); buscar(i.value.trim()).catch(() => aviso('No hay conexión. Intenta de nuevo.', true)); });
-  const ini = codigo || ej[0]?.numero; if (ini) { i.value = ini; await buscar(ini); }
+  el.querySelector('form').addEventListener('submit', e => { e.preventDefault(); buscar(i.value.trim()).catch(() => {}); });
+  const ini = codigo || ej[0]?.numero; if (ini) { i.value = ini; buscar(ini).catch(() => {}); }
   const t = setInterval(() => codigo && !document.hidden && buscar(codigo, true).catch(() => {}), 20000);      // se actualiza solo
   return () => clearInterval(t);
 }
