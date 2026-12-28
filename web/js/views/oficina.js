@@ -3,6 +3,7 @@ import { errorIdentificacion, totales, xmlFactura } from '../sri.js';
 import { svgBarras } from '../barcode.js';
 import { ride } from '../pdf.js';
 import { guiaTermica } from '../termica.js';
+import { filasSiniestros } from './siniestros.js';
 const num = v => Number(String(v ?? '').replace(',', '.')) || 0;
 const mapa = (la, ln) => html`<a href="https://www.google.com/maps?q=${la},${ln}" target="_blank" rel="noopener">Ver en el mapa</a>`;
 const provs = c => Object.fromEntries([['', 'Elige…'], ...c.provincias.map(p => [p.codigo, p.nombre])]);
@@ -96,7 +97,7 @@ export async function guias(el, api) {
 }
 export async function detalle(el, api, numero, yo) {
   const g = await api.guia(numero); if (!g) { montar(el, html`<main><h1>Guía no disponible</h1><p>No existe o pertenece a otra oficina.</p><a class="b" href="#guias">Ver guías</a></main>`); return; }
-  const cat = await api.catalogos(), fa = g.factura, saldo = Math.round((g.total - g.pagado) * 100) / 100, e = g.entrega;
+  const [cat, danos] = await Promise.all([api.catalogos(), api.siniestros(g.numero).catch(() => [])]), fa = g.factura, saldo = Math.round((g.total - g.pagado) * 100) / 100, e = g.entrega;
   const recargar = () => detalle(el, api, numero, yo);
   montar(el, html`<main><div class="eleg" style="margin-bottom:18px"><h1 style="margin:0">Guía ${g.numero}</h1>${estado(g.estado)}</div><div class="dos"><div>
     <div class="etq"><div class="eleg"><span class="eleg"><img src="marca.svg" alt="" height="34"><b>TRANSCARGO S.A</b></span><span>${g.bultos} ${g.bultos === 1 ? 'bulto' : 'bultos'}</span></div><hr><div class="d">${g.ciudad_destino}</div><b>${g.destinatario_nombre}</b><br>${g.direccion_destino}<br>${g.destinatario_telefono}<div class="bs" style="margin:10px 0">${g.fragil && html`<span class="marca-f">FRÁGIL</span>`}${g.condicion === 'al_cobro' && html`<b>COBRAR ${dinero(g.total)}</b>`}</div>${crudo(svgBarras(g.numero))}<div class="n">${g.numero}</div></div>
@@ -104,6 +105,7 @@ export async function detalle(el, api, numero, yo) {
     <div><h2>Cobro</h2><dl class="datos" style="margin-top:0"><div><dt>Total</dt><dd>${dinero(g.total)}</dd></div><div><dt>Condición</dt><dd>${CONDICION[g.condicion]}</dd></div><div><dt>Saldo</dt><dd>${dinero(saldo)}</dd></div></dl>
     ${saldo > 0 && g.estado !== 'anulada' && (g.condicion === 'credito' || g.estado !== 'en_ruta') && html`<button class="b s" data-a="cobrar" style="margin-bottom:20px">Registrar cobro</button>`}
     <h2>Factura</h2>${fa ? html`<div class="panel"><b>${fa.numero}</b> · ${SRI[fa.estado_sri]}<br><span class="nota">${fecha(fa.fecha_emision)} · ambiente de ${+fa.ambiente === 2 ? 'producción' : 'pruebas'}<br>${fa.comprador_razon_social}, ${fa.comprador_identificacion}<br>Subtotal ${dinero(fa.total_sin_impuestos)} · IVA ${dinero(fa.total_iva)}</span><p style="margin:8px 0 0;overflow-wrap:anywhere"><span class="nota">Clave de acceso</span><br>${fa.clave_acceso}</p></div>` : html`<p class="nota">Esta guía no tiene factura.</p>`}</div></div>
+    ${danos.length > 0 && html`<h2>Siniestros</h2>${filasSiniestros(danos)}<div style="height:18px"></div>`}
     ${e && html`<h2>Constancia de entrega</h2><div class="panel"><b>${e.recibe_nombre}</b>${e.recibe_identificacion && ` · ${e.recibe_identificacion}`}${e.recibe_parentesco && ` · ${e.recibe_parentesco}`}<br><span class="nota">${fechaHora(e.entregado_en)} ${e.lat != null ? mapa(e.lat, e.lng) : `· Sin GPS: ${e.gps_omitido_motivo}`}${e.observaciones && html`<br>${e.observaciones}`}</span><p style="margin:8px 0"><b>${e.verificada_en ? `Guía firmada verificada el ${fechaHora(e.verificada_en)}` : 'Falta entregar la guía firmada en la matriz'}</b></p>${fotosEntrega(e.fotos)}</div>`}
     <h2>Historial</h2><ul class="hist">${[...g.eventos].reverse().map(x => html`<li><time>${fechaHora(x.ocurrio_en)}</time><span>${x.detalle}${x.nota_interna && html`<br><span class="nota">${x.nota_interna}</span>`}</span></li>`)}</ul>
     ${['generada', 'en_bodega'].includes(g.estado) && html`<button class="b s p" data-a="anular" style="margin-top:18px">Anular guía</button>`}</main>`, {

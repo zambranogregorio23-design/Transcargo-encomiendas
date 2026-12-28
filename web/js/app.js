@@ -5,6 +5,7 @@ import rastreo from './views/rastreo.js';
 import { nueva, guias, detalle, clientes } from './views/oficina.js';
 import { asignar, miCaja } from './views/asignacion.js';
 import { nomina, verificar } from './views/nomina.js';
+import { siniestros } from './views/siniestros.js';
 import { recolecciones } from './views/recoleccion.js';
 import { recepcion, despacho, salida, viajes } from './views/bodega.js';
 import { ruta, entrega, recoger } from './views/courier.js';
@@ -12,8 +13,8 @@ import { caja, gerencia, ajustes } from './views/gestion.js';
 
 const { api } = await import(DEMO ? './data/demo.js' : './data/supabase.js');
 // cada rol ve solo sus pantallas; la base de datos vuelve a exigirlo
-const MENU = { admin: ['gerencia', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'verificar', 'nomina', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'clientes', 'caja', 'verificar'], bodega: ['recepcion', 'despacho', 'viajes'], courier: ['ruta', 'micaja'] };
-const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], nomina: ['Nómina', nomina], verificar: ['Verificar', verificar], salida: ['A bodega', salida], micaja: ['Mi caja', miCaja] };
+const MENU = { admin: ['gerencia', 'siniestros', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'verificar', 'nomina', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'siniestros', 'clientes', 'caja', 'verificar'], bodega: ['recepcion', 'despacho', 'viajes', 'siniestros'], courier: ['ruta', 'micaja'] };
+const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], nomina: ['Nómina', nomina], verificar: ['Verificar', verificar], salida: ['A bodega', salida], siniestros: ['Siniestros', siniestros], micaja: ['Mi caja', miCaja] };
 // verificar guías firmadas es solo de la oficina matriz y de gerencia
 const menu = u => MENU[u.rol].filter(k => k !== 'verificar' || u.rol === 'admin' || u.oficina?.es_matriz);
 const app = document.getElementById('app'); let yo = null, limpiar, turno = 0;
@@ -42,18 +43,24 @@ async function marco(dentro, vista, activa) {
     async reiniciar() { await api.reiniciar(); aviso('Datos de ejemplo restaurados'); pintar(); },
     async sync() { await forzarSync(); }, async descartar(b) { await kv.del(`cola:${yo.id}:${b.dataset.id}`); verCola(await cola()); },
   });
-  scrollTo(0, 0); document.querySelector('nav.tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); if (dentro) verCola(await cola());
+  scrollTo(0, 0); document.querySelector('nav.tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); if (dentro) { contarSiniestros(); verCola(await cola()); }
   const el = document.getElementById('vista');
   try { const f = await vista(el); if (n === turno) limpiar = f; else f?.(); }
   catch (e) { console.error(e); if (n === turno) el.innerHTML = String(html`<main><h1>No se pudo cargar</h1><p>${red.ok ? e.message : 'Estás sin señal. Esta pantalla necesita conexión.'}</p></main>`); }
 }
+// avisa en el menú cuántos daños faltan por verificar
+async function contarSiniestros() {
+  if (!['admin', 'oficina'].includes(yo?.rol) || !red.ok) return; const n = await api.siniestrosPendientes().catch(() => 0), a = document.querySelector('nav.tabs [href="#siniestros"]');
+  if (a) a.textContent = n ? `Siniestros (${n})` : 'Siniestros';
+}
+addEventListener('siniestros', contarSiniestros);
 function verCola(c) {
   const el = document.getElementById('cola'); if (!el || !yo || !document.querySelector('nav.tabs')) return;
   const mal = c.filter(o => o.error);
   el.innerHTML = !c.length && red.ok ? '' : String(html`<div class="cinta" style="background:${mal.length ? '#a3231b' : '#7a4a00'};color:#fff"><div role="status"><span>${red.ok ? '' : 'Sin señal. '}${c.length ? `${c.length} ${c.length === 1 ? 'registro guardado' : 'registros guardados'} en el teléfono, por enviar.` : 'Lo que registres se enviará al reconectar.'}</span>${c.length > 0 && red.ok && html`<button data-a="sync">Enviar ahora</button>`}${mal.map(o => html`<span>${o.titulo}: ${o.error} <button data-a="descartar" data-id="${o.id}">Descartar</button></span>`)}</div></div>`);
 }
 function ingreso(el) {
-  const ROL = { admin: ['Gerencia', 'Tablero, ajustes y todas las oficinas'], oficina: ['Oficina matriz', 'Guías, salida a bodega, caja y liquidación'], bodega: ['Bodega Quito', 'Recibe, clasifica y asigna carro y courier'], courier: ['Courier', 'Recoge y entrega con fotos y GPS'] };
+  const ROL = { admin: ['Gerencia', 'Tablero, ajustes y todas las oficinas'], oficina: ['Oficina matriz', 'Guías, salida a bodega, caja y liquidación'], bodega: ['Bodega Quito', 'Recibe, asigna carro y courier, y reporta daños'], courier: ['Courier', 'Recoge y entrega con fotos y GPS'] };
   const entrar = async d => { yo = await api.entrar(d); iniciar(); ir(MENU[yo.rol][0]); };
   montar(el, DEMO ? html`<main style="max-width:620px"><h1>¿Con qué rol quieres probar?</h1><p class="nota">En producción se entra con correo y contraseña.</p><ul class="lista">${Object.entries(ROL).map(([k, [a, b]]) => html`<li><button class="it" data-a="rol" data-r="${k}"><span><b>${a}</b><span class="nota">${b}</span></span><span aria-hidden="true">→</span></button></li>`)}</ul></main>`
     : html`<main style="max-width:420px"><h1>Ingreso del personal</h1><form class="f"><label class="a">Correo<input name="correo" type="email" autocomplete="username" required></label><label class="a">Contraseña<input name="clave" type="password" autocomplete="current-password" required></label><button class="b g a" type="submit">Entrar</button></form></main>`, { rol: b => entrar({ rol: b.dataset.r }) });

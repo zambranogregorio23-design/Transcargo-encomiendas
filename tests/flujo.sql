@@ -142,6 +142,26 @@ update oficinas set es_matriz = true where codigo = 'UIO';
 select t_como(:'C');
 select reportar_novedad('00000000-0000-0000-0000-000000000001','Local cerrado',now());
 select t_igual(jsonb_array_length(mis_entregas()),1,'queda una');
+-- siniestros
+select t_como(:'B'); \set SI '"id":"00000000-0000-0000-0000-0000000000e9","tipo":"Mojada","bultos_afectados":1,"fotos":["guia","dano1"]'
+select t_falla(format('select reportar_siniestro(%L)','{'||:'SI'||',"codigo":"NOEXISTE"}'),'No existe');
+select t_falla(format('select reportar_siniestro(%L)','{'||:'SI'||',"codigo":"'||:'n1'||'"}'),'Falta una foto');
+insert into storage.objects(bucket_id,name) select 'siniestros','00000000-0000-0000-0000-0000000000a3/00000000-0000-0000-0000-0000000000e9/'||f||'.jpg' from unnest(array['guia','dano1']) f;
+select t_falla($$insert into storage.objects(bucket_id,name) values ('siniestros','otro/x/guia.jpg')$$,'row-level');
+select t_falla(format('select reportar_siniestro(%L)','{'||replace(:'SI','"guia",','')||',"codigo":"'||:'n1'||'"}'),'foto de la guía');
+select t_falla(format('select reportar_siniestro(%L)','{'||replace(:'SI',':1,',':99,')||',"codigo":"'||:'n1'||'"}'),'bultos');
+select t_falla(format('select reportar_siniestro(%L)','{'||replace(:'SI','Mojada','Otro')||',"codigo":"'||:'n1'||'"}'),'check');
+select t_igual(reportar_siniestro(('{'||:'SI'||',"codigo":"'||:'n1'||'"}')::jsonb)->>'repetido','false','reporte');
+select t_igual(reportar_siniestro(('{'||:'SI'||',"codigo":"'||:'n1'||'"}')::jsonb)->>'repetido','true','reporte idempotente');
+select t_igual(siniestros_visibles()->0->>'guia',:'n1','bodega lo ve'); select t_igual(siniestros_visibles()->0->>'remitente',null,'bodega sin datos del cliente');
+select t_falla($$select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','confirmado','caja mojada')$$,'permiso');
+select t_como(:'C'); select t_falla($$select siniestros_visibles()$$,'permiso'); select t_igual((select count(*) from siniestros),0::bigint,'courier no los ve'); select t_falla(format('select reportar_siniestro(%L)','{'||:'SI'||'}'),'permiso');
+select t_como(:'O2'); select t_igual(jsonb_array_length(siniestros_visibles()),0,'otra sucursal no lo ve'); select t_igual((select count(*) from storage.objects where bucket_id='siniestros'),0::bigint,'ni sus fotos'); select t_falla($$select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','confirmado','caja mojada')$$,'otra oficina');
+select t_como(:'O'); select t_igual((select count(*) from storage.objects where bucket_id='siniestros'),2::bigint,'la oficina ve las fotos'); select t_falla($$select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','confirmado','')$$,'Explica');
+select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','confirmado','Se avisó al cliente'); select t_falla($$select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','descartado','otra cosa')$$,'Solo gerencia');
+select t_falla($$update siniestros set estado='reportado'$$,'permission denied');
+select t_como(:'A'); select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','descartado','Empaque sin daño'); select t_igual(siniestros_visibles(:'n1')->0->>'estado','descartado','gerencia corrige');
+select t_igual((rastrear_guia(:'n1')::text ~* 'siniestro|mojada'),false,'el público no ve siniestros');
 -- público
 reset role; set role anon; select t_como('');
 select t_igual(rastrear_guia('001-001-000000002')->'entrega'->>'recibio','M. V.','iniciales');

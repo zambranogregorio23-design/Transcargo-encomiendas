@@ -70,6 +70,11 @@ export const api = {
   async fotoGasto(g) { return (await (await cliente()).storage.from('gastos').createSignedUrl(g.foto_ruta, 600)).data?.signedUrl; },
   porVerificar: () => rpc('entregas_por_verificar'),
   async verificar(c) { const e = await rpc('verificar_entrega', { p_codigo: c }); for (const f of e.fotos || []) f.url = (await sb.storage.from('entregas').createSignedUrl(f.ruta, 600)).data?.signedUrl; return e; },
+  siniestros: guia => rpc('siniestros_visibles', { p_guia: guia || null }),
+  async siniestrosPendientes() { const { count, error } = await (await tabla('siniestros')).select('id', { count: 'exact', head: true }).eq('estado', 'reportado'); return error ? 0 : count; },
+  async reportarSiniestro({ fotos, ...p }) { const { data: { session } } = await (await cliente()).auth.getSession(); for (const [k, b] of Object.entries(fotos)) if (!await subir(`${session.user.id}/${p.id}/${k}.jpg`, b, 'siniestros')) break; return rpc('reportar_siniestro', { p: { ...p, fotos: Object.keys(fotos) } }); },
+  verificarSiniestro: x => rpc('verificar_siniestro', { p_id: x.id, p_estado: x.estado, p_resolucion: x.resolucion }),
+  async fotosSiniestro(s) { const b = (await cliente()).storage.from('siniestros'); return Promise.all(s.fotos.map(async r => ({ tipo: r.split('/').pop().replace('.jpg', ''), url: (await b.createSignedUrl(r, 600)).data?.signedUrl }))); },
   viajes: () => rpc('viajes'), corregirViaje: p => rpc('corregir_viaje', { p }),
   despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),
   async entregar({ fotos, ...p }) {

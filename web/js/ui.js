@@ -90,7 +90,7 @@ export function ubicacion() {
       e => no(new Error(e.code === 1 ? 'Permiso de ubicación denegado' : 'No se obtuvo señal GPS')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
   });
 }
-export const fotosEntrega = l => l?.some(f => f.url) ? html`<div class="fotos">${l.filter(f => f.url).map(f => html`<a class="foto ok" target="_blank" rel="noopener" href="${f.url}" style="background-image:url('${f.url}')"><span>${{ paquete: 'Paquete', receptor: 'Quien recibió', guia_firmada: 'Guía firmada' }[f.tipo]}</span></a>`)}</div>` : html`<p class="nota">Este registro no tiene fotos.</p>`;
+export const fotosEntrega = l => l?.some(f => f.url) ? html`<div class="fotos">${l.filter(f => f.url).map(f => html`<a class="foto ok" target="_blank" rel="noopener" href="${f.url}" style="background-image:url('${f.url}')"><span>${{ paquete: 'Paquete', receptor: 'Quien recibió', guia_firmada: 'Guía firmada', guia: 'Guía', dano1: 'Daño', dano2: 'Daño', dano3: 'Daño' }[f.tipo]}</span></a>`)}</div>` : html`<p class="nota">Este registro no tiene fotos.</p>`;
 /** Reduce la foto a 1280 px y JPEG: ~150-300 KB, viable con mala señal. */
 export async function comprimir(archivo, max = 1280) {
   const u = URL.createObjectURL(archivo);
