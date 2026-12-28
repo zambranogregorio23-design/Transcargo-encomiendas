@@ -63,16 +63,25 @@ select t_falla($$select recibir_en_bodega('x')$$,'permiso');
 -- bodega
 select numero as n1 from guias where id='00000000-0000-0000-0000-000000000001' \gset
 select numero as n2 from guias where id='00000000-0000-0000-0000-000000000002' \gset
-select t_como(:'B');
+select id as uio from oficinas where codigo='UIO' \gset
+select t_como(:'O2'); select t_falla(format('select enviar_a_bodega(array[%L]::uuid[],%L)','00000000-0000-0000-0000-000000000001',:'uio'),'no son de tu oficina');
+select t_como(:'O'); select t_igual(enviar_a_bodega(array['00000000-0000-0000-0000-000000000001']::uuid[],:'uio'),1,'oficina da salida'); select t_igual(enviar_a_bodega(array['00000000-0000-0000-0000-000000000001']::uuid[],:'uio'),0,'sin duplicar');
+select t_como(:'B'); select t_igual(jsonb_array_length(por_recibir()),1,'bodega la espera');
 select t_igual((select count(*) from guias),0::bigint,'bodega no lee la tabla');
 select t_igual(recibir_en_bodega(:'n1')->>'repetida','false','escaneo'); select t_igual(recibir_en_bodega(lower(:'n1'))->>'repetida','true','re-escaneo');
 select t_falla($$select despachar('{"id":"00000000-0000-0000-0000-0000000000d1","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","guias":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}')$$,'No están en tu bodega');
-select recibir_en_bodega('001-001-000000002');
+select t_igual(jsonb_array_length(por_recibir()),0,'ya no se espera'); select recibir_en_bodega('001-001-000000002');
 select despachar('{"id":"00000000-0000-0000-0000-0000000000d1","provincia_destino":"09","placa":"pba-1234","chofer":"Ch","ayudante":"Courier","costo_viaje":8,"guias":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000002"]}');
 select t_igual(recibir_en_bodega(:'n1', now() - interval '1 hour')->>'atrasada','true','lectura atrasada no retrocede');
 -- courier
 select t_como(:'C');
 select t_igual(jsonb_array_length(mis_entregas()),0,'sin asignar no ve nada');
+-- el bodeguero asigna carro y courier al dar salida; al volver a bodega queda libre
+select t_como(:'B'); select recibir_en_bodega(:'n1');
+select despachar('{"id":"00000000-0000-0000-0000-0000000000d2","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Courier","courier_id":"00000000-0000-0000-0000-0000000000a4","guias":["00000000-0000-0000-0000-000000000001"]}');
+select t_como(:'C'); select t_igual(jsonb_array_length(mis_entregas()),1,'asignada por bodega');
+select t_como(:'B'); select recibir_en_bodega(:'n1'); select t_como(:'C'); select t_igual(jsonb_array_length(mis_entregas()),0,'libre al volver');
+select t_como(:'B'); select despachar('{"id":"00000000-0000-0000-0000-0000000000d3","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","guias":["00000000-0000-0000-0000-000000000001"]}'); select t_como(:'C');
 select t_falla($$select asignar_courier(array['00000000-0000-0000-0000-000000000001'::uuid],'00000000-0000-0000-0000-0000000000a4')$$,'permiso');
 select t_como(:'A'); select t_igual(asignar_courier(array['00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002']::uuid[],'00000000-0000-0000-0000-0000000000a4'),2,'gerencia asigna');
 select t_falla($$select asignar_courier(array['00000000-0000-0000-0000-000000000001']::uuid[],'00000000-0000-0000-0000-0000000000a3')$$,'courier no es válido');

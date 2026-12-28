@@ -5,14 +5,14 @@ import rastreo from './views/rastreo.js';
 import { nueva, guias, detalle, clientes } from './views/oficina.js';
 import { asignar, miCaja } from './views/asignacion.js';
 import { recolecciones } from './views/recoleccion.js';
-import { recepcion, despacho } from './views/bodega.js';
+import { recepcion, despacho, salida } from './views/bodega.js';
 import { ruta, entrega, recoger } from './views/courier.js';
 import { caja, gerencia, ajustes } from './views/gestion.js';
 
 const { api } = await import(DEMO ? './data/demo.js' : './data/supabase.js');
 // cada rol ve solo sus pantallas; la base de datos vuelve a exigirlo
-const MENU = { admin: ['gerencia', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'caja', 'ajustes'], oficina: ['nueva', 'recolecciones', 'guias', 'clientes', 'caja'], bodega: ['recepcion', 'despacho'], courier: ['ruta', 'micaja'] };
-const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Asignar', asignar], micaja: ['Mi caja', miCaja] };
+const MENU = { admin: ['gerencia', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'caja', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'clientes', 'caja'], bodega: ['recepcion', 'despacho'], courier: ['ruta', 'micaja'] };
+const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], salida: ['A bodega', salida], micaja: ['Mi caja', miCaja] };
 const app = document.getElementById('app'); let yo = null, limpiar, turno = 0;
 export const LOGO = html`<img src="marca.svg" alt="" width="75" height="46"><span><b>TRANSCARGO S.A</b><small>${CONFIG.giro}</small></span>`;
 export const ir = h => { if (location.hash === '#' + h) pintar(); else location.hash = h; };
@@ -50,7 +50,7 @@ function verCola(c) {
   el.innerHTML = !c.length && red.ok ? '' : String(html`<div class="cinta" style="background:${mal.length ? '#a3231b' : '#7a4a00'};color:#fff"><div role="status"><span>${red.ok ? '' : 'Sin señal. '}${c.length ? `${c.length} ${c.length === 1 ? 'registro guardado' : 'registros guardados'} en el teléfono, por enviar.` : 'Lo que registres se enviará al reconectar.'}</span>${c.length > 0 && red.ok && html`<button data-a="sync">Enviar ahora</button>`}${mal.map(o => html`<span>${o.titulo}: ${o.error} <button data-a="descartar" data-id="${o.id}">Descartar</button></span>`)}</div></div>`);
 }
 function ingreso(el) {
-  const ROL = { admin: ['Gerencia', 'Tablero, asignación de couriers y todas las oficinas'], oficina: ['Oficina matriz', 'Recolecciones, guías, caja y liquidación de couriers'], bodega: ['Bodega Quito', 'Escaneo de recepción y despacho'], courier: ['Courier', 'Recoge y entrega con fotos y GPS'] };
+  const ROL = { admin: ['Gerencia', 'Tablero, ajustes y todas las oficinas'], oficina: ['Oficina matriz', 'Guías, salida a bodega, caja y liquidación'], bodega: ['Bodega Quito', 'Recibe, clasifica y asigna carro y courier'], courier: ['Courier', 'Recoge y entrega con fotos y GPS'] };
   const entrar = async d => { yo = await api.entrar(d); iniciar(); ir(MENU[yo.rol][0]); };
   montar(el, DEMO ? html`<main style="max-width:620px"><h1>¿Con qué rol quieres probar?</h1><p class="nota">En producción se entra con correo y contraseña.</p><ul class="lista">${Object.entries(ROL).map(([k, [a, b]]) => html`<li><button class="it" data-a="rol" data-r="${k}"><span><b>${a}</b><span class="nota">${b}</span></span><span aria-hidden="true">→</span></button></li>`)}</ul></main>`
     : html`<main style="max-width:420px"><h1>Ingreso del personal</h1><form class="f"><label class="a">Correo<input name="correo" type="email" autocomplete="username" required></label><label class="a">Contraseña<input name="clave" type="password" autocomplete="current-password" required></label><button class="b g a" type="submit">Entrar</button></form></main>`, { rol: b => entrar({ rol: b.dataset.r }) });
