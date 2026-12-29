@@ -124,14 +124,37 @@ select t_igual(constancia_entrega('001-001-000000002','1111111111')->>'error' li
 set role authenticated; select t_como(:'O'); select t_igual((select count(*) from empleados),0::bigint,'la oficina no ve la nómina');
 select t_como(:'A'); insert into empleados(nombre,cedula,cargo,sueldo) values ('Chofer Prueba','1710034065','Chofer',600); select t_como(:'B'); select t_igual(personal_viaje()->0->>'nombre','Chofer Prueba','nombres para el viaje');
 select t_como(:'C');
+-- voucher del cliente y transferencias del courier a la empresa
+select t_como(:'O'); select crear_guia(('{"id":"00000000-0000-0000-0000-000000000006","condicion":"al_cobro","pagador_id":"00000000-0000-0000-0000-0000000000c2",'||:'J'||'}')::jsonb); select numero as n6 from guias where id='00000000-0000-0000-0000-000000000006' \gset
+select t_como(:'B'); select recibir_en_bodega(:'n6'); select despachar('{"id":"00000000-0000-0000-0000-0000000000d6","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","courier_id":"00000000-0000-0000-0000-0000000000a4","guias":["00000000-0000-0000-0000-000000000006"]}');
+select t_como(:'C'); insert into storage.objects(bucket_id,name) select 'entregas','00000000-0000-0000-0000-000000000006/00000000-0000-0000-0000-0000000000e6/'||f||'.jpg' from unnest(array['paquete','receptor','guia_firmada']) f;
+\set E6 '"id":"00000000-0000-0000-0000-0000000000e6","guia_id":"00000000-0000-0000-0000-000000000006","recibe_nombre":"Juan Vera","lat":-2.17,"lng":-79.92,"entregado_en":"2026-01-01T10:00:00-05:00","cobro_monto":12.68,"cobro_forma":"transferencia"'
+select t_falla(format('select registrar_entrega(%L)','{'||:'E6'||'}'),'número del voucher'); select t_falla(format('select registrar_entrega(%L)','{'||:'E6'||',"cobro_referencia":"AB-778899"}'),'foto del voucher');
+insert into storage.objects(bucket_id,name) values ('vouchers','00000000-0000-0000-0000-0000000000a4/00000000-0000-0000-0000-0000000000e6.jpg');
+select t_falla($$insert into storage.objects(bucket_id,name) values ('vouchers','otro/x.jpg')$$,'row-level');
+select registrar_entrega(('{'||:'E6'||',"cobro_referencia":"AB-778899"}')::jsonb);
+\set DP '"id":"00000000-0000-0000-0000-0000000000f7","destino":"dueno","monto":4,"depositado_en":"2026-01-01T11:00:00-05:00"'
+select t_falla(format('select registrar_deposito(%L)','{'||:'DP'||'}'),'número del voucher'); select t_falla(format('select registrar_deposito(%L)','{'||:'DP'||',"voucher":"ab 778899"}'),'Falta la foto');
+insert into storage.objects(bucket_id,name) select 'vouchers','00000000-0000-0000-0000-0000000000a4/00000000-0000-0000-0000-0000000000f'||i||'.jpg' from unnest(array[7,8,9]) i;
+select registrar_deposito(('{'||:'DP'||',"voucher":"ab 778899"}')::jsonb); select t_igual(registrar_deposito(('{'||:'DP'||',"voucher":"ab 778899"}')::jsonb)->>'repetido','true','depósito idempotente');
+select registrar_deposito('{"id":"00000000-0000-0000-0000-0000000000f8","destino":"oficina","monto":1,"voucher":"555","depositado_en":"2026-01-01T11:00:00-05:00"}'); select registrar_deposito('{"id":"00000000-0000-0000-0000-0000000000f9","destino":"oficina","monto":9,"voucher":"556","depositado_en":"2026-01-01T11:00:00-05:00"}'); select quitar_deposito('00000000-0000-0000-0000-0000000000f9');
+select t_igual(jsonb_array_length(mi_caja()->'depositos'),2,'depósitos en su caja'); select t_igual(mi_caja()->'depositos'->0->>'repetido','guía '||:'n6','avisa voucher repetido');
+select t_falla($$select voucher_repetido('1','00000000-0000-0000-0000-0000000000f7')$$,'permission denied');
+select c->>'id' as pt from jsonb_array_elements(mi_caja()->'cobros') c where c->>'forma'='transferencia' \gset
+select t_como(:'O2'); select t_igual((select count(*) from storage.objects where bucket_id='vouchers'),0::bigint,'otra oficina no ve vouchers'); select t_igual((select count(*) from depositos),0::bigint,'ni depósitos');
+select t_como(:'O'); select t_igual((select count(*) from storage.objects where bucket_id='vouchers'),4::bigint,'la matriz ve los vouchers');
+select t_como(:'C');
 -- caja del courier: no entra a ninguna oficina hasta liquidarse en la matriz
-select t_igual((mi_caja()->'cobros'->0->>'monto')::numeric,12.68,'cobro en su caja'); select t_falla($$select couriers_por_liquidar()$$,'matriz');
-select mi_caja()->'cobros'->0->>'id' as pg \gset
+select t_igual(((select c from jsonb_array_elements(mi_caja()->'cobros') c where c->>'forma'='efectivo')->>'monto')::numeric,12.68,'cobro en su caja'); select t_falla($$select couriers_por_liquidar()$$,'matriz');
+select c->>'id' as pg from jsonb_array_elements(mi_caja()->'cobros') c where c->>'forma'='efectivo' \gset
 select t_como(:'O'); select t_igual(jsonb_array_length(reporte_caja('2020-01-01','2030-01-01')->'pagos'),1,'la caja aún no lo cuenta');
 select t_como(:'O2'); select t_falla($$select couriers_por_liquidar()$$,'matriz');
 select t_como(:'O'); select t_igual(jsonb_array_length(couriers_por_liquidar()),1,'matriz lo ve');
 select t_falla(format('select liquidar_courier(%L)','{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","gastos":["00000000-0000-0000-0000-0000000000c7"],"rechazados":["00000000-0000-0000-0000-0000000000c8"],"efectivo_recibido":10,"pagos":["'||:'pg'||'"]}'),'diferencia de \$-0.68');
-select liquidar_courier(('{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","gastos":["00000000-0000-0000-0000-0000000000c7"],"rechazados":["00000000-0000-0000-0000-0000000000c8"],"efectivo_recibido":10.68,"pagos":["'||:'pg'||'"]}')::jsonb);
+select liquidar_courier(('{"id":"00000000-0000-0000-0000-0000000000b1","courier_id":"00000000-0000-0000-0000-0000000000a4","gastos":["00000000-0000-0000-0000-0000000000c7"],"rechazados":["00000000-0000-0000-0000-0000000000c8"],"depositos":["00000000-0000-0000-0000-0000000000f7"],"depositos_rechazados":["00000000-0000-0000-0000-0000000000f8"],"efectivo_recibido":6.68,"pagos":["'||:'pg'||'"]}')::jsonb);
+select t_igual((reporte_caja('2020-01-01','2030-01-01')->'depositos'->0->>'monto')::numeric,4::numeric,'depósito verificado sale del efectivo'); select t_igual(jsonb_array_length(reporte_caja('2020-01-01','2030-01-01')->'depositos'),1,'el rechazado no cuenta');
+select t_igual(jsonb_array_length(couriers_por_liquidar()->0->'cobros'),1,'la transferencia no verificada queda pendiente'); select t_igual((select depositos from liquidaciones),4::numeric,'liquidación con depósito');
+select t_igual(cuenta_courier('00000000-0000-0000-0000-0000000000a4','2020-01-01','2030-01-01')->'depositos' @> '[{"estado":"rechazado","monto":1}]',true,'depósito rechazado visible');
 select t_igual(liquidar_courier('{"id":"00000000-0000-0000-0000-0000000000b1"}')->>'repetida','true','liquidación idempotente');
 select t_falla(format('select liquidar_courier(%L)','{"id":"00000000-0000-0000-0000-0000000000b2","courier_id":"00000000-0000-0000-0000-0000000000a4","efectivo_recibido":12.68,"pagos":["'||:'pg'||'"]}'),'cambiaron');
 select t_igual(jsonb_array_length(reporte_caja('2020-01-01','2030-01-01')->'pagos'),2,'ya entró a la matriz');
@@ -169,14 +192,14 @@ select t_igual((rastrear_guia(:'n1')::text ~ 'Remitente|Destino Prueba|Placa|12.
 select t_falla('select * from guias','permission denied'); select t_falla($$select mi_rol()$$,'permission denied');
 -- caja, cierre y tablero
 reset role; set role authenticated; select t_como(:'O');
-select cerrar_caja(hoy_ec_t, 23.36) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
+select cerrar_caja(hoy_ec_t, 19.36) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
 select t_igual((select diferencia from cierres_caja),0::numeric,'cuadre');
 select registrar_cobro('00000000-0000-0000-0000-000000000004',5,'transferencia');
 select t_igual((select count(*) from pagos where recibido_en > now()),1::bigint,'cobro tras cierre pasa al día siguiente');
 select t_falla($$select anular_guia('00000000-0000-0000-0000-000000000004','error de datos')$$,'solo el administrador');
 select t_como(:'A'); select anular_guia('00000000-0000-0000-0000-000000000004','error de datos');
 select t_igual((select sum(monto) from pagos where guia_id='00000000-0000-0000-0000-000000000004'),0::numeric,'devolución');
-select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'totales'->>'ingresos')::numeric,25.36,'ingresos sin anuladas');
+select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'totales'->>'ingresos')::numeric,38.04,'ingresos sin anuladas');
 select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'provincias'->0->>'margen')::numeric,4.68,'margen');
 select guardar_firma('firma.p12','secreta','2027-01-01');
 reset role; select t_igual((select v from vault.s),'secreta','vault');

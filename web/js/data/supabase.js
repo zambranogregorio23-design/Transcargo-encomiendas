@@ -66,6 +66,9 @@ export const api = {
   async guardarEmpleado(e) { const { error } = await (await tabla('empleados')).upsert(e); if (error) throw new Error(/duplicate/i.test(error.message) ? (/perfil/.test(error.message) ? 'Ese usuario ya está unido a otro empleado' : 'Ya existe un empleado con esa cédula') : error.message); },
   personalViaje: () => rpc('personal_viaje'), cuentaCourier: (c, d, h) => rpc('cuenta_courier', { p_courier: c, p_desde: d, p_hasta: h }),
   async gasto({ foto, courier_id, ...p }) { if (foto) await subir(`${courier_id}/${p.id}.jpg`, foto, 'gastos'); return rpc('registrar_gasto', { p: { ...p, con_foto: !!foto } }); },
+  async deposito({ foto, courier_id, ...p }) { await subir(`${courier_id}/${p.id}.jpg`, foto, 'vouchers'); return rpc('registrar_deposito', { p }); },
+  quitarDeposito: id => rpc('quitar_deposito', { p_id: id }),
+  async fotoVoucher(r) { return (await (await cliente()).storage.from('vouchers').createSignedUrl(r, 600)).data?.signedUrl; },
   quitarGasto: id => rpc('quitar_gasto', { p_id: id }),
   async fotoGasto(g) { return (await (await cliente()).storage.from('gastos').createSignedUrl(g.foto_ruta, 600)).data?.signedUrl; },
   porVerificar: () => rpc('entregas_por_verificar'),
@@ -77,7 +80,8 @@ export const api = {
   async fotosSiniestro(s) { const b = (await cliente()).storage.from('siniestros'); return Promise.all(s.fotos.map(async r => ({ tipo: r.split('/').pop().replace('.jpg', ''), url: (await b.createSignedUrl(r, 600)).data?.signedUrl }))); },
   viajes: () => rpc('viajes'), corregirViaje: p => rpc('corregir_viaje', { p }),
   despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),
-  async entregar({ fotos, ...p }) {
+  async entregar({ fotos, voucher, courier_id, ...p }) {
+    if (voucher) await subir(`${courier_id}/${p.id}.jpg`, voucher, 'vouchers');
     for (const t of FOTOS) if (!await subir(`${p.guia_id}/${p.id}/${t}.jpg`, fotos[t])) break;
     return rpc('registrar_entrega', { p });
   },

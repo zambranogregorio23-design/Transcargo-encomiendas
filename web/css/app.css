@@ -74,3 +74,5 @@ h1,h2,.sec legend{font-stretch:80%;font-weight:800}h1{font-size:34px}h2,.sec leg
 .pasos li::after{z-index:1}.estado::before{flex:none}.busca .b,.lect .b{flex:none}
 .res{position:relative;z-index:1}@media(min-width:900px){.busca{max-width:540px}.hero .cam{width:350px}}
 @media(max-width:600px){.pasos li{font-size:13px;font-stretch:78%}}
+
+.vimg{display:block;max-width:100%;max-height:60vh;border-radius:12px;margin-top:8px;border:1px solid var(--linea,#cfdad4)}

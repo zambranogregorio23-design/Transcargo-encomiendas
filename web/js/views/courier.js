@@ -1,6 +1,7 @@
 import { html, crudo, montar, aviso, dinero, opciones, alEnviar, dialogo, uuid, fecha, ubicacion, comprimir, FORMAS } from '../ui.js';
 import { ejecutar, cola, kv, red, esRed } from '../offline.js';
 import { DEMO } from '../config.js';
+import { campoVoucher, activarVoucher, numeroVoucher } from './voucher.js';
 /** Con señal descarga la ruta y la guarda; sin señal usa la última copia. Oculta lo ya registrado en el teléfono. */
 async function misGuias(api, yo) {
   const k = 'ruta:' + yo.id; let l;
@@ -57,7 +58,7 @@ export async function entrega(el, api, numero, yo) {
   const id = uuid();
   montar(el, html`<main style="max-width:640px"><a href="#ruta">Volver a mi ruta</a><h1 style="margin-top:10px">${g.destinatario}</h1><p>${g.direccion}, ${g.ciudad}${g.referencia && html`<br><span class="nota">${g.referencia}</span>`}<br><b>${g.numero}</b> · ${g.bultos} ${g.bultos === 1 ? 'bulto' : 'bultos'} · ${g.descripcion} ${g.fragil && html`<span class="marca-f">FRÁGIL</span>`}</p>
     ${contacto(g)}
-    <form novalidate>${g.por_cobrar > 0 && html`<fieldset class="sec"><legend>Cobra ${dinero(g.por_cobrar)}</legend><div class="f"><label>Forma de pago<select name="cobro_forma">${opciones({ '': 'Elige…', ...FORMAS })}</select></label><label>Referencia <small>(si es transferencia)</small><input name="cobro_referencia"></label><label class="chk a"><input type="checkbox" name="cobrado"><span>Recibí el valor completo</span></label></div></fieldset>`}
+    <form novalidate>${g.por_cobrar > 0 && html`<fieldset class="sec"><legend>Cobra ${dinero(g.por_cobrar)}</legend><div class="f"><label>Forma de pago<select name="cobro_forma">${opciones({ '': 'Elige…', ...FORMAS })}</select></label><div class="a f" id="vou" hidden>${campoVoucher('cobro_referencia')}</div><label class="chk a"><input type="checkbox" name="cobrado"><span>Recibí el valor completo</span></label></div></fieldset>`}
     <fieldset class="sec"><legend>Quién recibe</legend><div class="f"><label class="a">Nombre completo<input name="recibe_nombre" autocomplete="off"></label><label>Cédula <small>(opcional)</small><input name="recibe_identificacion" inputmode="numeric" autocomplete="off"></label><label>Relación <small>(opcional)</small><select name="recibe_parentesco">${opciones({ '': 'Titular', Familiar: 'Familiar', Empleado: 'Empleado', Guardia: 'Guardia', Vecino: 'Vecino' })}</select></label></div></fieldset>
     <fieldset class="sec"><legend>3 fotos obligatorias</legend><div class="fotos">${Object.entries(FOTOS).map(([k, t]) => cajaFoto(k, t))}</div></fieldset>
     <fieldset class="sec"><legend>Ubicación</legend><div class="panel" id="gps" aria-live="polite">Buscando señal GPS…</div></fieldset>
@@ -66,14 +67,15 @@ export async function entrega(el, api, numero, yo) {
     gps: () => cap.buscar(), ejemplo: () => cap.ejemplo(),
     novedad: () => noSePudo('No se pudo entregar', ['Local cerrado', 'Destinatario ausente', 'Dirección incorrecta', 'No quiso pagar', 'Rechazó el paquete', 'Paquete con daños'], motivo => ejecutar('novedad', { guia_id: g.id, motivo, ocurrio: new Date().toISOString() }, `Novedad ${g.numero}`)),
   });
-  const f = el.querySelector('form'), cap = capturar(el);
+  const f = el.querySelector('form'), cap = capturar(el), vou = g.por_cobrar > 0 && activarVoucher(f); if (vou) f.cobro_forma.onchange = () => el.querySelector('#vou').hidden = f.cobro_forma.value !== 'transferencia';
   alEnviar(f, async ({ cobrado, cobro_forma, cobro_referencia, gps_omitido_motivo, ...x }) => {
     const alto = cap.alto, { fotos, gps } = cap;
     if (g.por_cobrar > 0 && (!cobrado || !cobro_forma)) alto(`Registra el cobro de ${dinero(g.por_cobrar)} antes de entregar`, '[name=cobro_forma]');
+    const tr = g.por_cobrar > 0 && cobro_forma === 'transferencia'; if (tr && !numeroVoucher(cobro_referencia)) alto('Escribe el número del voucher', '#vou'); if (tr && !vou.foto) alto('Agrega la foto o imagen del voucher', '#vou');
     if (x.recibe_nombre.length < 5 || !x.recibe_nombre.includes(' ')) alto('Escribe nombre y apellido de quien recibe', '[name=recibe_nombre]');
     const falta = Object.keys(FOTOS).find(k => !fotos[k]); if (falta) alto(`Falta la foto: ${FOTOS[falta].toLowerCase()}`, '.fotos');
     if (!gps && !gps_omitido_motivo) alto('Falta la ubicación. Reintenta o explica el motivo.', '#gps');
-    const r = await ejecutar('entregar', { id, guia_id: g.id, ...x, ...(gps || {}), gps_omitido_motivo: gps ? null : gps_omitido_motivo, entregado_en: new Date().toISOString(), ...(g.por_cobrar > 0 ? { cobro_monto: +g.por_cobrar, cobro_forma, cobro_referencia } : {}), fotos }, `Entrega ${g.numero}`);
+    const r = await ejecutar('entregar', { id, guia_id: g.id, ...x, ...(gps || {}), gps_omitido_motivo: gps ? null : gps_omitido_motivo, entregado_en: new Date().toISOString(), ...(g.por_cobrar > 0 ? { cobro_monto: +g.por_cobrar, cobro_forma, cobro_referencia: tr ? cobro_referencia : null } : {}), courier_id: yo.id, voucher: tr ? vou.foto : null, fotos }, `Entrega ${g.numero}`);
     aviso(r?.pendiente ? 'Entrega guardada en el teléfono. Se enviará al recuperar señal.' : 'Entrega registrada'); location.hash = 'ruta';
   });
   return cap.fin;

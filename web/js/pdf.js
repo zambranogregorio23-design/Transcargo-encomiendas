@@ -65,6 +65,7 @@ export async function cajaExcel(r, titulo, resumen) {
   await cargar('xlsx'); const X = window.XLSX, w = X.utils.book_new(), hoja = (n, a, an) => { const h = X.utils.aoa_to_sheet(a); h['!cols'] = an.map(wch => ({ wch })); X.utils.book_append_sheet(w, h, n); };
   hoja('Resumen', [[titulo], [], ['Concepto', 'Valor USD'], ...resumen], [38, 14]); hoja('Ingresos', [COL, ...r.pagos.map(fila)], [16, 15, 19, 26, 11, 14, 16, 12, 22, 10]);
   hoja('Gastos', [['Fecha', 'Courier', 'Tipo', 'Detalle', 'Monto'], ...r.gastos.map(g => [fechaHora(g.en), g.courier, g.categoria, g.detalle || '', +g.monto])], [16, 24, 16, 30, 10]);
+  hoja('Transferido', [['Fecha', 'Courier', 'Cuenta', 'Voucher', 'Monto'], ...r.depositos.map(d => [fechaHora(d.en), d.courier, d.destino === 'dueno' ? 'Dueño' : 'Oficina', d.voucher, +d.monto])], [16, 24, 12, 20, 10]);
   hoja('Por cobrar', [['Fecha', 'Guía', 'Cliente', 'Condición', 'Saldo'], ...r.pendientes.map(p => [fechaHora(p.en), p.guia, p.cliente, CONDICION[p.condicion], +p.saldo])], [16, 15, 26, 11, 10]);
   await guardarArchivo(`Caja ${titulo.replace(/[^\p{L}\d -]/gu, ' ')}.xlsx`, new Blob([X.write(w, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
@@ -73,5 +74,5 @@ export const nominaExcel = (l, cat) => libro('Nomina de empleados.xlsx', [['Nóm
 export function cuentaExcel(e, c, x) {
   const s = l => l.reduce((a, y) => a + +y.monto, 0), g = c.gastos.filter(y => y.estado !== 'rechazado');
   return libro(`Cuenta ${e.nombre.replace(/[^\p{L}\d ]/gu, '')} ${x.desde} a ${x.hasta}.xlsx`, [['Resumen', [[e.nombre], [`${x.desde} a ${x.hasta}`], [], ['Cobrado', s(c.cobros)], ['Gastos', s(g)], ['Cobros menos gastos', s(c.cobros) - s(g)], ['Entregas', c.entregas.total], ['Guías verificadas', c.entregas.verificadas]], [26, 14]],
-    ['Cobros', [['Fecha', 'Guía', 'Cliente', 'Forma', 'Estado', 'Monto'], ...c.cobros.map(y => [fechaHora(y.en), y.guia, y.cliente, FORMAS[y.forma], y.liquidado ? 'Liquidado' : 'Por liquidar', +y.monto])], [16, 15, 26, 14, 13, 10]], ['Gastos', [['Fecha', 'Tipo', 'Detalle', 'Estado', 'Monto'], ...c.gastos.map(y => [fechaHora(y.en), y.categoria, y.detalle || '', y.estado, +y.monto])], [16, 16, 30, 12, 10]]]);
+    ['Cobros', [['Fecha', 'Guía', 'Cliente', 'Forma', 'Voucher', 'Estado', 'Monto'], ...c.cobros.map(y => [fechaHora(y.en), y.guia, y.cliente, FORMAS[y.forma], y.referencia || '', y.liquidado ? 'Liquidado' : 'Por liquidar', +y.monto])], [16, 15, 26, 14, 16, 13, 10]], ['Gastos', [['Fecha', 'Tipo', 'Detalle', 'Estado', 'Monto'], ...c.gastos.map(y => [fechaHora(y.en), y.categoria, y.detalle || '', y.estado, +y.monto])], [16, 16, 30, 12, 10]], ['Transferido', [['Fecha', 'Cuenta', 'Voucher', 'Estado', 'Monto'], ...c.depositos.map(y => [fechaHora(y.en), y.destino === 'dueno' ? 'Dueño' : 'Oficina', y.referencia, y.estado, +y.monto])], [16, 12, 20, 12, 10]]]);
 }
