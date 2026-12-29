@@ -4,3 +4,5 @@ package-lock.json
 .env
 *.p12
 *.pfx
+
+web/app/

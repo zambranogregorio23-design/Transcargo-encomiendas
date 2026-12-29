@@ -1,1 +1,14 @@
-{ "appId": "ec.transcargo.encomiendas", "appName": "Transcargo", "webDir": "web" }
+{
+  "appId": "ec.transcargo.encomiendas",
+  "appName": "Transcargo",
+  "webDir": "web",
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "updateUrl": "",
+      "statsUrl": "",
+      "channelUrl": "",
+      "appReadyTimeout": 20000
+    }
+  }
+}

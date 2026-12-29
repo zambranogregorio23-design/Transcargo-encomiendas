@@ -6,6 +6,7 @@ import { nueva, guias, detalle, clientes } from './views/oficina.js';
 import { asignar, miCaja } from './views/asignacion.js';
 import { nomina, verificar } from './views/nomina.js';
 import { siniestros } from './views/siniestros.js';
+import { iniciarActualizacion } from './actualizar.js';
 import { recolecciones } from './views/recoleccion.js';
 import { recepcion, despacho, salida, viajes } from './views/bodega.js';
 import { ruta, entrega, recoger } from './views/courier.js';
@@ -68,5 +69,5 @@ function ingreso(el) {
 }
 let iniciada; function iniciar() { if (iniciada) return; iniciada = true; iniciarCola(api, () => yo?.id || ''); alCambiar(verCola); }
 addEventListener('hashchange', pintar);
-if (!window.claude && !window.Capacitor && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 pintar();
+iniciarActualizacion();

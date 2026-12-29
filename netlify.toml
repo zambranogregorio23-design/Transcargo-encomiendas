@@ -1,4 +1,5 @@
 [build]
+  command = "node scripts/version.mjs --paquete"
   publish = "web"
 [[headers]]
   for = "/*"
@@ -10,4 +11,10 @@
 [[headers]]
   for = "/sw.js"
   [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/app/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"
     Cache-Control = "no-cache"
