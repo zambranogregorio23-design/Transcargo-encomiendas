@@ -1,0 +1,25 @@
+// Licencia de uso: solo la ve el proveedor del sistema. El bloqueo real está en la base de datos.
+import { html, montar, aviso, alEnviar, dialogo, opciones, fecha, fechaHora } from '../ui.js';
+const EST = { activa: ['Activa', 'entregada'], por_vencer: ['Por vencer', 'en_ruta'], gracia: ['Vencida, en días de gracia', 'novedad'], suspendida: ['Suspendida', 'anulada'] };
+const ACC = { datos: 'Datos cambiados', renovar: 'Pago registrado', suspender: 'Suspendida', reactivar: 'Reactivada' };
+export async function licencia(el, api) {
+  const l = await api.licencia(), hecho = async (p, t) => { await api.administrarLicencia(p); aviso(t); dispatchEvent(new Event('licencia')); await licencia(el, api); };
+  montar(el, html`<main style="max-width:760px"><h1>Licencia</h1><p class="nota">Solo tú ves esta pantalla. El administrador del cliente no puede cambiarla.</p>
+    <section class="panel"><div class="eleg"><h2 style="margin:0">${l.cliente || 'Cliente sin nombre'}</h2><span class="estado e-${EST[l.estado][1]}">${EST[l.estado][0]}</span></div>
+      <dl class="datos" style="border:0;margin:12px 0 0;padding:0"><div><dt>Pagada hasta</dt><dd>${l.vence ? fecha(l.vence) : 'Sin vencimiento'}</dd></div><div><dt>Se suspende sola el</dt><dd>${l.vence ? fecha(l.suspende) : 'Nunca'}</dd></div>${l.motivo && html`<div><dt>Motivo</dt><dd>${l.motivo}</dd></div>`}</dl></section>
+    <div class="bs" style="margin:16px 0 26px"><button class="b r" data-a="pago">Registrar pago</button>${l.suspendida ? html`<button class="b" data-a="reac">Reactivar</button>` : html`<button class="b s p" data-a="susp">Suspender ahora</button>`}</div>
+    <h2>Qué pasa al suspender</h2><p>No se pueden crear guías ni programar recolecciones. Lo ya registrado se termina de entregar, cobrar y liquidar, y el cliente puede consultar y descargar su información.</p>
+    <h2 style="margin-top:26px">Datos de la licencia</h2><form class="f" id="dat"><label class="a">Empresa cliente<input name="cliente" value="${l.cliente}"></label><label class="a">Contacto que verá el cliente<input name="contacto" value="${l.contacto}" placeholder="Por ejemplo: WhatsApp 09…"></label><label class="a">Pagada hasta <small>(vacío = sin vencimiento)</small><input type="date" name="vence" value="${l.vence}"></label><label>Avisar días antes<input name="dias_aviso" type="number" min="0" max="60" required value="${l.dias_aviso}"></label><label>Días de gracia<input name="dias_gracia" type="number" min="0" max="60" required value="${l.dias_gracia}"></label><button class="b s a" type="submit">Guardar datos</button></form>
+    ${l.cambios.length > 0 && html`<h2 style="margin-top:28px">Historial</h2><ul class="lista">${l.cambios.map(c => html`<li class="it" style="cursor:default"><span><b>${ACC[c.accion]}</b><span class="nota">${c.detalle}</span></span><span class="nota">${fechaHora(c.en)}</span></li>`)}</ul>`}</main>`, {
+    pago() { const d = dialogo(html`<form class="f"><h2 class="a">Registrar pago</h2><label class="a">Tiempo pagado<select name="meses">${opciones({ 1: '1 mes', 3: '3 meses', 6: '6 meses', 12: '12 meses' }, 1)}</select></label><label class="a">Nota <small>(opcional)</small><input name="nota" placeholder="Por ejemplo: transferencia 12345"></label><p class="a nota">Se suma a la fecha pagada y reactiva el servicio.</p><div class="bs a"><button class="b" type="submit">Registrar</button><button type="button" class="b s" data-cerrar>Cancelar</button></div></form>`); alEnviar(d.querySelector('form'), async x => { await hecho({ accion: 'renovar', meses: +x.meses, nota: x.nota }, 'Pago registrado'); d.close(); }); },
+    susp() { const d = dialogo(html`<form class="f"><h2 class="a">Suspender el servicio</h2><p class="a">Desde este momento no podrán crear guías ni recolecciones. Cumple antes el aviso y el plazo de tu contrato.</p><label class="a">Motivo <small>(lo verá el cliente)</small><input name="motivo" required minlength="5"></label><div class="bs a"><button class="b r" type="submit">Suspender</button><button type="button" class="b s" data-cerrar>Cancelar</button></div></form>`); alEnviar(d.querySelector('form'), async x => { await hecho({ accion: 'suspender', motivo: x.motivo }, 'Servicio suspendido'); d.close(); }); },
+    reac: () => hecho({ accion: 'reactivar' }, 'Servicio reactivado'),
+  });
+  alEnviar(el.querySelector('#dat'), x => hecho({ accion: 'datos', ...x }, 'Datos guardados'));
+}
+/** Aviso para el personal del cliente. */
+export function textoLicencia(l, rol) {
+  if (!l || l.estado === 'activa' || (l.estado !== 'suspendida' && !['admin', 'oficina', 'proveedor'].includes(rol))) return null;
+  const c = l.contacto ? ` Comunícate con tu proveedor: ${l.contacto}.` : ' Comunícate con tu proveedor.';
+  return { malo: l.estado !== 'por_vencer', t: l.estado === 'por_vencer' ? `La licencia vence el ${fecha(l.vence)}.${c}` : l.estado === 'gracia' ? `La licencia venció el ${fecha(l.vence)}. El servicio se suspende el ${fecha(l.suspende)}.${c}` : `Servicio suspendido${l.motivo ? `: ${l.motivo.replace(/\.$/, '')}` : ''}. No se registran envíos nuevos; termina los que ya están en curso.${c}` };
+}

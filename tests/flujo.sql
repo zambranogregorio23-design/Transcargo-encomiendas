@@ -202,5 +202,18 @@ select t_igual((select sum(monto) from pagos where guia_id='00000000-0000-0000-0
 select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'totales'->>'ingresos')::numeric,38.04,'ingresos sin anuladas');
 select t_igual((tablero_gerencial('2020-01-01','2030-01-01')->'provincias'->0->>'margen')::numeric,4.68,'margen');
 select guardar_firma('firma.p12','secreta','2027-01-01');
+-- licencia: ni el administrador del cliente puede tocarla
+select t_igual(estado_licencia()->>'estado','activa','sin vencimiento'); select t_igual(estado_licencia()->>'proveedor','false','admin no es proveedor');
+select t_falla($$select administrar_licencia('{"accion":"reactivar"}')$$,'Solo el proveedor'); select t_falla($$update licencia set vence=null$$,'permission denied'); select t_falla($$insert into proveedores values (auth.uid())$$,'permission denied');
+reset role; insert into auth.users values ('00000000-0000-0000-0000-0000000000aa'); insert into proveedores values ('00000000-0000-0000-0000-0000000000aa'); set role authenticated; select t_como('00000000-0000-0000-0000-0000000000aa');
+select t_igual(administrar_licencia('{"accion":"renovar","meses":1,"nota":"Pago enero"}')->>'vence',(((now() at time zone 'America/Guayaquil')::date + interval '1 month')::date)::text,'un mes');
+select t_igual(administrar_licencia('{"accion":"renovar","meses":2}')->>'vence',((((now() at time zone 'America/Guayaquil')::date + interval '1 month')::date + interval '2 months')::date)::text,'suma sobre lo pagado');
+select t_igual((administrar_licencia(jsonb_build_object('accion','datos','cliente','Cliente','contacto','099','vence',(now() at time zone 'America/Guayaquil')::date + v,'dias_aviso',5,'dias_gracia',5))->>'estado'),e,'día '||v) from (values (10,'activa'),(5,'por_vencer'),(0,'por_vencer'),(-1,'gracia'),(-5,'gracia'),(-6,'suspendida')) x(v,e);
+select t_igual((select count(*) from guias),0::bigint,'el proveedor no ve los envíos del cliente');
+select t_como(:'O'); select t_falla(format('select crear_guia(%L)','{"id":"00000000-0000-0000-0000-000000000009","condicion":"pagada","forma_pago":"efectivo","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}'),'Servicio suspendido'); select t_igual(estado_licencia()->>'cliente',null,'el cliente no ve datos internos');
+select t_falla($$select programar_recoleccion('{"id":"00000000-0000-0000-0000-0000000000f9","cliente_id":"00000000-0000-0000-0000-0000000000c1","provincia":"17","ciudad":"Quito","direccion":"Calle 9","descripcion":"Cajas","bultos":3,"fecha":"2999-01-01"}')$$,'Servicio suspendido');
+select t_como(:'B'); select recibir_en_bodega(:'n1'); select despachar('{"id":"00000000-0000-0000-0000-0000000000da","provincia_destino":"09","placa":"PBA-1234","chofer":"Ch","ayudante":"Ay","guias":["00000000-0000-0000-0000-000000000001"]}'); -- lo ya recibido sí se termina
+select t_como('00000000-0000-0000-0000-0000000000aa'); select t_igual(administrar_licencia('{"accion":"renovar","meses":1}')->>'estado','activa','pago reactiva'); select t_falla($$select administrar_licencia('{"accion":"suspender"}')$$,'motivo'); select t_igual(administrar_licencia('{"accion":"suspender","motivo":"Incumplimiento"}')->>'estado','suspendida','suspensión manual'); select t_igual(administrar_licencia('{"accion":"reactivar"}')->>'estado','activa','reactivar');
+select t_como(:'O'); select crear_guia(('{"id":"00000000-0000-0000-0000-000000000009","condicion":"pagada","forma_pago":"efectivo","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}')::jsonb);
 reset role; select t_igual((select v from vault.s),'secreta','vault');
 \echo 'OK: todas las pruebas pasaron'

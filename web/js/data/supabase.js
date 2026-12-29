@@ -21,6 +21,7 @@ export const api = {
     if (!red.ok) return JSON.parse(localStorage.getItem('perfil') || 'null');   // la app abre sin señal con el último usuario
     const { data: { session } } = await s.auth.getSession(); if (!session) return null;
     const p = listo(await s.from('perfiles').select('*, oficina:oficinas(*)').eq('id', session.user.id).eq('activo', true).maybeSingle());
+    const { proveedor } = await rpc('estado_licencia').catch(() => ({})); if (proveedor) { const q = p || { id: session.user.id, nombre: 'Proveedor', rol: 'proveedor' }; q.proveedor = true; localStorage.setItem('perfil', JSON.stringify(q)); return q; }
     if (!p) { await s.auth.signOut(); throw new Error('Tu usuario aún no tiene un rol asignado'); }
     localStorage.setItem('perfil', JSON.stringify(p)); return p;
   },
@@ -78,6 +79,7 @@ export const api = {
   async reportarSiniestro({ fotos, ...p }) { const { data: { session } } = await (await cliente()).auth.getSession(); for (const [k, b] of Object.entries(fotos)) if (!await subir(`${session.user.id}/${p.id}/${k}.jpg`, b, 'siniestros')) break; return rpc('reportar_siniestro', { p: { ...p, fotos: Object.keys(fotos) } }); },
   verificarSiniestro: x => rpc('verificar_siniestro', { p_id: x.id, p_estado: x.estado, p_resolucion: x.resolucion }),
   async fotosSiniestro(s) { const b = (await cliente()).storage.from('siniestros'); return Promise.all(s.fotos.map(async r => ({ tipo: r.split('/').pop().replace('.jpg', ''), url: (await b.createSignedUrl(r, 600)).data?.signedUrl }))); },
+  licencia: () => rpc('estado_licencia'), administrarLicencia: p => rpc('administrar_licencia', { p }),
   viajes: () => rpc('viajes'), corregirViaje: p => rpc('corregir_viaje', { p }),
   despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),
   async entregar({ fotos, voucher, courier_id, ...p }) {
