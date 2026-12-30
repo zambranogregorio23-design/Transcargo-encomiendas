@@ -7,6 +7,7 @@ import { asignar, miCaja } from './views/asignacion.js';
 import { nomina, verificar } from './views/nomina.js';
 import { siniestros } from './views/siniestros.js';
 import { licencia, textoLicencia } from './views/licencia.js';
+import { cierres } from './views/cierres.js';
 import { iniciarActualizacion } from './actualizar.js';
 import { recolecciones } from './views/recoleccion.js';
 import { recepcion, despacho, salida, viajes } from './views/bodega.js';
@@ -15,8 +16,8 @@ import { caja, gerencia, ajustes } from './views/gestion.js';
 
 const { api } = await import(DEMO ? './data/demo.js' : './data/supabase.js');
 // cada rol ve solo sus pantallas; la base de datos vuelve a exigirlo
-const MENU = { admin: ['gerencia', 'siniestros', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'verificar', 'nomina', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'siniestros', 'clientes', 'caja', 'verificar'], bodega: ['recepcion', 'despacho', 'viajes', 'siniestros'], courier: ['ruta', 'micaja'], proveedor: [] };
-const VISTAS = { gerencia: ['Gerencia', gerencia], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], nomina: ['Nómina', nomina], verificar: ['Verificar', verificar], salida: ['A bodega', salida], siniestros: ['Siniestros', siniestros], micaja: ['Mi caja', miCaja], licencia: ['Licencia', licencia] };
+const MENU = { admin: ['gerencia', 'cierres', 'siniestros', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'verificar', 'nomina', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'siniestros', 'clientes', 'caja', 'verificar'], bodega: ['recepcion', 'despacho', 'viajes', 'siniestros'], courier: ['ruta', 'micaja'], proveedor: [] };
+const VISTAS = { gerencia: ['Gerencia', gerencia], cierres: ['Cierres', cierres], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], nomina: ['Nómina', nomina], verificar: ['Verificar', verificar], salida: ['A bodega', salida], siniestros: ['Siniestros', siniestros], micaja: ['Mi caja', miCaja], licencia: ['Licencia', licencia] };
 // verificar guías firmadas es solo de la oficina matriz y de gerencia
 const menu = u => [...MENU[u.rol].filter(k => k !== 'verificar' || u.rol === 'admin' || u.oficina?.es_matriz), ...(u.proveedor ? ['licencia'] : [])];
 const app = document.getElementById('app'); let yo = null, limpiar, turno = 0;

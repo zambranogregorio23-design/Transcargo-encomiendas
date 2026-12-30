@@ -199,6 +199,14 @@ select t_falla('select * from guias','permission denied'); select t_falla($$sele
 -- caja, cierre y tablero
 reset role; set role authenticated; select t_como(:'O');
 select cerrar_caja(hoy_ec_t, 19.36) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
+-- cierres para gerencia
+select (now() at time zone 'America/Guayaquil')::date::text as hoy, (select mi_oficina()::text) as uio_id \gset
+select t_falla(format('select cierres_gerencia(%L,%L)',:'hoy',:'hoy'),'permiso'); select t_falla(format('select revisar_cierre(%L,%L,%L)',:'uio_id',:'hoy','verificado'),'permiso'); select t_falla($$update cierres_caja set revision='verificado'$$,'permission denied');
+select t_como(:'A'); select t_igual((c->>'estado')||' '||(c->>'diferencia'),'por_verificar 0.00','cierre visible') from jsonb_array_elements(cierres_gerencia(:'hoy',:'hoy',:'uio_id'::uuid)) c;
+select t_igual((c->>'efectivo')::numeric - (c->>'gastos')::numeric - (c->>'depositos')::numeric,(c->>'debe')::numeric,'cuadra con lo guardado') from jsonb_array_elements(cierres_gerencia(:'hoy',:'hoy',:'uio_id'::uuid)) c; select t_igual(jsonb_array_length(c->'recaudos'),1,'recaudo del courier') from jsonb_array_elements(cierres_gerencia(:'hoy',:'hoy',:'uio_id'::uuid)) c;
+select t_falla(format('select revisar_cierre(%L,%L,%L)',:'uio_id',:'hoy','observado'),'Escribe qué'); select t_falla(format('select revisar_cierre(%L,%L,%L)',:'uio_id','2020-01-01','verificado'),'aún no cierra'); select t_falla($$select cierres_gerencia('2020-01-01','2026-01-01')$$,'un año');
+select revisar_cierre(:'uio_id',:'hoy','observado','Falta un respaldo'); select revisar_cierre(:'uio_id',:'hoy','verificado'); select t_igual(cierres_gerencia(:'hoy',:'hoy',:'uio_id'::uuid)->0->>'estado','verificado','verificado');
+select t_como(:'O');
 select t_igual((select diferencia from cierres_caja),0::numeric,'cuadre');
 select registrar_cobro('00000000-0000-0000-0000-000000000004',5,'transferencia');
 select t_igual((select count(*) from pagos where recibido_en > now()),1::bigint,'cobro tras cierre pasa al día siguiente');

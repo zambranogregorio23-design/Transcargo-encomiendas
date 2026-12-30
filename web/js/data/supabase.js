@@ -79,6 +79,7 @@ export const api = {
   async reportarSiniestro({ fotos, ...p }) { const { data: { session } } = await (await cliente()).auth.getSession(); for (const [k, b] of Object.entries(fotos)) if (!await subir(`${session.user.id}/${p.id}/${k}.jpg`, b, 'siniestros')) break; return rpc('reportar_siniestro', { p: { ...p, fotos: Object.keys(fotos) } }); },
   verificarSiniestro: x => rpc('verificar_siniestro', { p_id: x.id, p_estado: x.estado, p_resolucion: x.resolucion }),
   async fotosSiniestro(s) { const b = (await cliente()).storage.from('siniestros'); return Promise.all(s.fotos.map(async r => ({ tipo: r.split('/').pop().replace('.jpg', ''), url: (await b.createSignedUrl(r, 600)).data?.signedUrl }))); },
+  cierresGerencia: x => rpc('cierres_gerencia', { p_desde: x.desde, p_hasta: x.hasta, p_oficina: x.oficina || null }), revisarCierre: x => rpc('revisar_cierre', { p_oficina: x.oficina, p_fecha: x.fecha, p_revision: x.revision, p_nota: x.nota || null }),
   licencia: () => rpc('estado_licencia'), administrarLicencia: p => rpc('administrar_licencia', { p }),
   viajes: () => rpc('viajes'), corregirViaje: p => rpc('corregir_viaje', { p }),
   despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),

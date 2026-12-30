@@ -1,0 +1,43 @@
+// Gerencia: cierres de caja por oficina y consolidado, con filtros, verificación y descarga.
+import { html, montar, aviso, alEnviar, dialogo, opciones, datosDe, dinero, fecha, fechaHora, diaEC, haceDias, r2 } from '../ui.js';
+import { cierresExcel, cierresPDF, cajaExcel } from '../pdf.js';
+import { resumenCaja } from './gestion.js';
+export const ESTADO_C = { sin_cerrar: 'Sin cerrar', por_verificar: 'Por verificar', verificado: 'Verificado', observado: 'Observado' };
+const COLOR = { sin_cerrar: 'generada', por_verificar: 'en_ruta', verificado: 'entregada', observado: 'anulada' };
+const marca = e => html`<span class="estado e-${COLOR[e]}">${ESTADO_C[e]}</span>`;
+const CAMPOS = ['efectivo', 'transferencia', 'tarjeta', 'gastos', 'depositos', 'debe', 'contado', 'diferencia'];
+/** Suma los cierres; lo que falta por cerrar no cuenta como contado ni como diferencia. */
+export function sumar(l) {
+  const t = Object.fromEntries(CAMPOS.map(k => [k, r2(l.reduce((a, c) => a + +(c[k] || 0), 0))]));
+  return { ...t, total: r2(t.efectivo + t.transferencia + t.tarjeta), dias: l.length, sin_cerrar: l.filter(c => c.estado === 'sin_cerrar').length, por_verificar: l.filter(c => c.estado === 'por_verificar').length };
+}
+export const porOficina = l => [...new Set(l.map(c => c.oficina))].sort().map(o => ({ oficina: o, ...sumar(l.filter(c => c.oficina === o)) }));
+const dif = v => +v ? html`<b class="error">${dinero(v)}</b>` : dinero(0);
+
+export async function cierres(el, api) {
+  const cat = await api.catalogos(), hoy = diaEC(); let l = [], tit = '';
+  montar(el, html`<main><h1>Cierres de caja</h1><form class="f" id="fil" style="margin:16px 0;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"><label>Desde<input type="date" name="desde" value="${haceDias(6)}" max="${hoy}"></label><label>Hasta<input type="date" name="hasta" value="${hoy}" max="${hoy}"></label><label>Oficina<select name="oficina">${opciones({ '': 'Todas (consolidado)', ...Object.fromEntries(cat.oficinas.map(o => [o.id, o.nombre])) })}</select></label><label>Estado<select name="estado">${opciones({ '': 'Todos', ...ESTADO_C, diferencia: 'Con diferencia' })}</select></label></form><div id="c"></div></main>`, {
+    xls: () => cierresExcel(l, tit), pdf: () => cierresPDF(l, tit), of(b) { f.oficina.value = cat.oficinas.find(o => o.nombre === b.dataset.o)?.id || ''; return ver(); },
+    async ver(b) {
+      const c = l[b.dataset.i], F = (t, v) => html`<tr><td>${t}</td><td class="der"><b>${v}</b></td></tr>`;
+      const d = dialogo(html`<h2>${c.oficina}</h2><p>${fecha(c.fecha)} · ${marca(c.estado)}</p><table>${F('Efectivo cobrado', dinero(c.efectivo))}${F('Gastos de couriers', '-' + dinero(c.gastos))}${F('Transferido por couriers', '-' + dinero(c.depositos))}${F('Efectivo que debe haber', dinero(c.debe))}${c.estado === 'sin_cerrar' ? '' : html`${F('Efectivo contado', dinero(c.contado))}${F('Diferencia', dif(c.diferencia))}`}${F('Transferencias en el banco', dinero(c.transferencia))}${F('Tarjetas', dinero(c.tarjeta))}</table>
+        ${c.cerro && html`<p class="nota">Cerró ${c.cerro}, ${fechaHora(c.cerrado_en)}${c.observacion && html`<br>Observación: ${c.observacion}`}</p>`}${c.recaudos.length > 0 && html`<h3>Recaudo por courier</h3><ul class="lista">${c.recaudos.map(r => html`<li class="it" style="cursor:default"><span><b>${r.courier}</b><span class="nota">Transferido ${dinero(r.depositos)} · clientes por banco ${dinero(r.otros)} · gastos ${dinero(r.gastos)}</span>${+r.diferencia !== 0 && html`<span class="error">Diferencia ${dinero(r.diferencia)}: ${r.observacion}</span>`}</span><b>${dinero(r.recibido)}</b></li>`)}</ul>`}
+        ${c.reviso && html`<p class="nota">${ESTADO_C[c.estado]} por ${c.reviso}, ${fechaHora(c.revisado_en)}${c.nota && html`<br>${c.nota}`}</p>`}
+        ${c.estado === 'sin_cerrar' ? html`<p>La oficina aún no cierra esta caja.</p>` : html`<form class="f"><label class="a">Nota <small>(obligatoria si observas)</small><input name="nota" value="${c.nota}" placeholder="Por ejemplo: falta justificar $5"></label><div class="bs a"><button class="b" type="submit" value="verificado">Verificar</button><button class="b s p" type="submit" value="observado">Observar</button></div></form>`}
+        <div class="bs" style="margin-top:12px"><button class="b s" data-mov>Movimientos en Excel</button><button class="b s" data-cerrar>Cerrar</button></div>`);
+      d.querySelector('[data-mov]').onclick = async () => { try { const r = await api.caja({ desde: c.fecha, hasta: c.fecha, oficina: c.oficina_id }); await cajaExcel(r, `${c.oficina} ${c.fecha}`, resumenCaja(r)); } catch (e) { aviso(e.message, true); } };
+      const g = d.querySelector('form'); if (!g) return; let rev = 'verificado'; g.querySelectorAll('[type=submit]').forEach(x => x.onclick = () => rev = x.value);
+      alEnviar(g, async x => { if (rev === 'observado' && x.nota.length < 5) throw new Error('Escribe qué debe revisar la oficina'); await api.revisarCierre({ oficina: c.oficina_id, fecha: c.fecha, revision: rev, nota: x.nota }); d.close(); aviso(rev === 'verificado' ? 'Cierre verificado' : 'La oficina verá tu observación'); await ver(); });
+    } });
+  const f = el.querySelector('#fil'); let n = 0; const ver = async () => {
+    const x = datosDe(f), m = ++n; if (!x.desde || !x.hasta) return; if (x.desde > x.hasta) throw new Error('La fecha inicial es posterior a la final');
+    const todo = await api.cierresGerencia(x); if (m !== n) return; l = todo.filter(c => !x.estado || (x.estado === 'diferencia' ? +c.diferencia !== 0 && c.estado !== 'sin_cerrar' : c.estado === x.estado));
+    tit = `${cat.oficinas.find(o => o.id === x.oficina)?.nombre || 'Consolidado'} ${x.desde}${x.hasta !== x.desde ? ' a ' + x.hasta : ''}${x.estado ? ' ' + f.estado.selectedOptions[0].text.toLowerCase() : ''}`; const t = sumar(l), of = porOficina(l);
+    el.querySelector('#c').innerHTML = String(!l.length ? html`<p>No hay cierres ni movimientos con esos filtros.</p>` : html`<div class="cifra"><span>${x.oficina ? of[0].oficina : 'Consolidado'}: total ingresado</span><b>${dinero(t.total)}</b><div class="kp"><div><span>Efectivo que debe haber</span><strong>${dinero(t.debe)}</strong></div><div><span>Efectivo contado</span><strong>${dinero(t.contado)}</strong></div><div><span>Diferencia en cierres</span><strong>${dinero(t.diferencia)}</strong></div><div><span>Transferencias y tarjetas</span><strong>${dinero(r2(t.transferencia + t.tarjeta))}</strong></div><div><span>Por verificar</span><strong>${t.por_verificar}</strong></div><div><span>Sin cerrar</span><strong>${t.sin_cerrar}</strong></div></div></div>
+      ${t.sin_cerrar > 0 && html`<p class="nota">El efectivo que debe haber incluye ${dinero(sumar(l.filter(c => c.estado === 'sin_cerrar')).debe)} de ${t.sin_cerrar === 1 ? 'un día' : `${t.sin_cerrar} días`} que las oficinas aún no cierran.</p>`}
+      <div class="bs" style="margin-bottom:24px"><button class="b" data-a="xls">Descargar Excel</button><button class="b s" data-a="pdf">Descargar PDF</button></div>
+      ${!x.oficina && html`<h2>Por oficina</h2><div class="scroll"><table><thead><tr><th>Oficina<th class="der">Total<th class="der">Efectivo<th class="der">Banco<th class="der">Diferencia<th class="der">Pendientes</tr></thead><tbody>${of.map(o => html`<tr><td><button class="lk" data-a="of" data-o="${o.oficina}">${o.oficina}</button></td><td class="der"><b>${dinero(o.total)}</b></td><td class="der">${dinero(o.efectivo)}</td><td class="der">${dinero(r2(o.transferencia + o.tarjeta))}</td><td class="der">${dif(o.diferencia)}</td><td class="der">${o.sin_cerrar + o.por_verificar}</td></tr>`)}</tbody><tfoot><tr><td><b>Consolidado</b></td><td class="der"><b>${dinero(t.total)}</b></td><td class="der"><b>${dinero(t.efectivo)}</b></td><td class="der"><b>${dinero(r2(t.transferencia + t.tarjeta))}</b></td><td class="der">${dif(t.diferencia)}</td><td class="der"><b>${t.sin_cerrar + t.por_verificar}</b></td></tr></tfoot></table></div><p class="nota">Pendientes: días sin cerrar o por verificar. Toca una oficina para ver solo la suya.</p>`}
+      <h2 style="margin-top:26px">Día por día</h2><ul class="lista">${l.map((c, i) => html`<li><button class="it" data-a="ver" data-i="${i}"><span><b>${c.oficina}</b><span class="nota">${fecha(c.fecha)} · ingresó ${dinero(r2(+c.efectivo + +c.transferencia + +c.tarjeta))}${c.estado !== 'sin_cerrar' && ` · contado ${dinero(c.contado)}`}</span>${c.estado !== 'sin_cerrar' && +c.diferencia !== 0 && html`<span class="error" style="display:block">Diferencia ${dinero(c.diferencia)}</span>`}</span>${marca(c.estado)}</button></li>`)}</ul>`);
+  };
+  f.onchange = () => ver().catch(e => aviso(e.message, true)); f.onsubmit = e => e.preventDefault(); await ver();
+}

@@ -6,7 +6,8 @@ export const html = (p, ...v) => new Seguro(p.reduce((a, s, i) => a + s + (i < v
 export const crudo = s => new Seguro(s);          // solo para SVG generado por este código
 
 const TZ = 'America/Guayaquil';
-export const dinero = n => new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' }).format(+n || 0);
+const pos = n => new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' }).format(+n || 0);
+export const dinero = n => +n < 0 ? '-' + pos(-n) : pos(n);
 export const fechaHora = d => new Intl.DateTimeFormat('es-EC', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(d));
 export const fecha = d => new Intl.DateTimeFormat('es-EC', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(/^\d{4}-\d\d-\d\d$/.test(d) ? d + 'T12:00:00-05:00' : d));
 export const diaEC = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d));
