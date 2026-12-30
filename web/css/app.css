@@ -76,3 +76,7 @@ h1,h2,.sec legend{font-stretch:80%;font-weight:800}h1{font-size:34px}h2,.sec leg
 @media(max-width:600px){.pasos li{font-size:13px;font-stretch:78%}}
 
 .vimg{display:block;max-width:100%;max-height:60vh;border-radius:12px;margin-top:8px;border:1px solid var(--linea,#cfdad4)}
+
+.cta{display:grid;grid-template-columns:1fr 84px 82px;gap:10px;align-items:center;margin:0 0 6px;font-weight:500}.cta input{margin:0;text-align:center;padding:8px}.cta b{text-align:end}.cta.tot{grid-template-columns:1fr auto;border-top:2px solid var(--campo);padding-top:10px;margin-top:10px;font-size:18px}.conteo summary{margin:8px 0}
+.cuadre{padding:12px 14px;border-radius:12px;background:var(--fondo2,#eef5f0)}.cuadre div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.cuadre .s{border-top:1px solid var(--linea);margin-top:4px;padding-top:7px}.cuadre p{margin:8px 0 0;font-weight:700;font-size:18px}.cuadre .bien{color:var(--campo)}
+.cuadre span{flex:1;min-width:0}.cuadre b{white-space:nowrap}

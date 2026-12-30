@@ -102,7 +102,7 @@ export const api = {
   recoleccionFallida: ({ id, motivo }) => rpc('recoleccion_fallida', { p_id: id, p_motivo: motivo }),
   async porAsignar() { return listo(await (await tabla('guias')).select('id,numero,estado,destinatario_nombre,ciudad_destino,direccion_destino,provincia_destino,bultos,fragil,condicion,total,pagado,courier_id,courier:perfiles!guias_courier_id_fkey(nombre)').in('estado', ['generada', 'en_bodega', 'en_ruta', 'novedad']).order('creado_en').limit(500)); },
   asignar: (guias, courier) => rpc('asignar_courier', { p_guias: guias, p_courier: courier || null }),
-  miCaja: () => rpc('mi_caja'), porLiquidar: () => rpc('couriers_por_liquidar'), liquidar: p => rpc('liquidar_courier', { p }),
+  enviarCierre: p => rpc('enviar_cierre', { p }), miCaja: () => rpc('mi_caja'), porLiquidar: () => rpc('couriers_por_liquidar'), liquidar: p => rpc('liquidar_courier', { p }),
   async liquidaciones() { return listo(await (await tabla('liquidaciones')).select('*, courier:perfiles!liquidaciones_courier_id_fkey(nombre)').order('recibido_en', { ascending: false }).limit(15)); },
   async guardarOficina({ id, ...o }) { if (id) listo(await (await tabla('oficinas')).update(o).eq('id', id)); else { const n = listo(await (await tabla('oficinas')).insert(o).select('id').single()); listo(await (await tabla('puntos_emision')).insert({ oficina_id: n.id, codigo: '001' })); } },
   async usuarios() { return listo(await (await tabla('perfiles')).select('*, oficina:oficinas(nombre)').order('nombre')); },
