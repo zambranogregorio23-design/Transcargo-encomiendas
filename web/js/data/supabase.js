@@ -22,6 +22,7 @@ export const api = {
     const { data: { session } } = await s.auth.getSession(); if (!session) return null;
     const p = listo(await s.from('perfiles').select('*, oficina:oficinas(*)').eq('id', session.user.id).eq('activo', true).maybeSingle());
     const { proveedor } = await rpc('estado_licencia').catch(() => ({})); if (proveedor) { const q = p || { id: session.user.id, nombre: 'Proveedor', rol: 'proveedor' }; q.proveedor = true; localStorage.setItem('perfil', JSON.stringify(q)); return q; }
+    if (!p) { const a = await rpc('mi_acceso_cliente'); if (a) { const q = { id: session.user.id, nombre: a.nombre, cliente: a.cliente, rol: 'cliente' }; localStorage.setItem('perfil', JSON.stringify(q)); return q; } }
     if (!p) { await s.auth.signOut(); throw new Error('Tu usuario aún no tiene un rol asignado'); }
     localStorage.setItem('perfil', JSON.stringify(p)); return p;
   },
@@ -50,7 +51,7 @@ export const api = {
     return listo(await c);
   },
   async guia(numero) {
-    const g = listo(await (await tabla('guias')).select(REL + ', eventos:guia_eventos(*), entrega:entregas(*, fotos:entrega_fotos(*))').eq('numero', numero).maybeSingle()); if (!g) return null;
+    const g = listo(await (await tabla('guias')).select(REL + ', lineas:guia_bultos(*), eventos:guia_eventos(*), entrega:entregas(*, fotos:entrega_fotos(*))').eq('numero', numero).maybeSingle()); if (!g) return null;
     g.eventos.sort((a, b) => a.ocurrio_en.localeCompare(b.ocurrio_en)); g.entrega = Array.isArray(g.entrega) ? g.entrega[0] : g.entrega;
     if (g.entrega) for (const f of g.entrega.fotos) f.url = (await sb.storage.from('entregas').createSignedUrl(f.ruta, 600)).data?.signedUrl;
     return g;
@@ -80,6 +81,10 @@ export const api = {
   verificarSiniestro: x => rpc('verificar_siniestro', { p_id: x.id, p_estado: x.estado, p_resolucion: x.resolucion }),
   async fotosSiniestro(s) { const b = (await cliente()).storage.from('siniestros'); return Promise.all(s.fotos.map(async r => ({ tipo: r.split('/').pop().replace('.jpg', ''), url: (await b.createSignedUrl(r, 600)).data?.signedUrl }))); },
   cierresGerencia: x => rpc('cierres_gerencia', { p_desde: x.desde, p_hasta: x.hasta, p_oficina: x.oficina || null }), revisarCierre: x => rpc('revisar_cierre', { p_oficina: x.oficina, p_fecha: x.fecha, p_revision: x.revision, p_nota: x.nota || null }),
+  creditos: () => rpc('creditos_lista'), portal: () => rpc('portal_cliente'), crearGuiaCliente: p => rpc('crear_guia_cliente', { p }), guiasCliente: n => rpc('guias_cliente', { p_numero: n }),
+  async guardarCredito({ id, ...c }) { listo(await (await tabla('clientes')).update(c).eq('id', id)); },
+  async guardarTarifa({ id, ...t }) { const q = await tabla('tarifas_cliente'), { error } = await (id ? q.update(t).eq('id', id) : q.insert(t)); if (error) throw new Error(/tarifa_unica/.test(error.message) ? 'Ese tipo de bulto ya tiene precio para ese destino' : error.message); },
+  async activarAcceso(id, activo) { listo(await (await tabla('accesos_cliente')).update({ activo }).eq('user_id', id)); },
   licencia: () => rpc('estado_licencia'), administrarLicencia: p => rpc('administrar_licencia', { p }),
   viajes: () => rpc('viajes'), corregirViaje: p => rpc('corregir_viaje', { p }),
   despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),

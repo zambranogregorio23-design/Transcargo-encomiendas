@@ -8,6 +8,8 @@ import { nomina, verificar } from './views/nomina.js';
 import { siniestros } from './views/siniestros.js';
 import { licencia, textoLicencia } from './views/licencia.js';
 import { cierres } from './views/cierres.js';
+import { creditos } from './views/creditos.js';
+import { enviar, misGuias } from './views/portal.js';
 import { iniciarActualizacion } from './actualizar.js';
 import { recolecciones } from './views/recoleccion.js';
 import { recepcion, despacho, salida, viajes } from './views/bodega.js';
@@ -16,8 +18,8 @@ import { caja, gerencia, ajustes } from './views/gestion.js';
 
 const { api } = await import(DEMO ? './data/demo.js' : './data/supabase.js');
 // cada rol ve solo sus pantallas; la base de datos vuelve a exigirlo
-const MENU = { admin: ['gerencia', 'cierres', 'siniestros', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'verificar', 'nomina', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'siniestros', 'clientes', 'caja', 'verificar'], bodega: ['recepcion', 'despacho', 'viajes', 'siniestros'], courier: ['ruta', 'micaja'], proveedor: [] };
-const VISTAS = { gerencia: ['Gerencia', gerencia], cierres: ['Cierres', cierres], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], nomina: ['Nómina', nomina], verificar: ['Verificar', verificar], salida: ['A bodega', salida], siniestros: ['Siniestros', siniestros], micaja: ['Mi caja', miCaja], licencia: ['Licencia', licencia] };
+const MENU = { admin: ['gerencia', 'cierres', 'creditos', 'siniestros', 'asignar', 'guias', 'nueva', 'recolecciones', 'clientes', 'viajes', 'caja', 'verificar', 'nomina', 'ajustes'], oficina: ['nueva', 'salida', 'recolecciones', 'guias', 'siniestros', 'clientes', 'caja', 'verificar'], bodega: ['recepcion', 'despacho', 'viajes', 'siniestros'], courier: ['ruta', 'micaja'], proveedor: [], cliente: ['misguias', 'enviar'] };
+const VISTAS = { creditos: ['Clientes crédito', creditos], misguias: ['Mis guías', misGuias], enviar: ['Nueva guía', enviar], gerencia: ['Gerencia', gerencia], cierres: ['Cierres', cierres], guias: ['Guías', guias], nueva: ['Nueva guía', nueva], recolecciones: ['Recolección', recolecciones], clientes: ['Clientes', clientes], caja: ['Caja', caja], ajustes: ['Ajustes', ajustes], recepcion: ['Recepción', recepcion], despacho: ['Despacho', despacho], ruta: ['Mi ruta', ruta], asignar: ['Reasignar', asignar], viajes: ['Viajes', viajes], nomina: ['Nómina', nomina], verificar: ['Verificar', verificar], salida: ['A bodega', salida], siniestros: ['Siniestros', siniestros], micaja: ['Mi caja', miCaja], licencia: ['Licencia', licencia] };
 // verificar guías firmadas es solo de la oficina matriz y de gerencia
 const menu = u => [...MENU[u.rol].filter(k => k !== 'verificar' || u.rol === 'admin' || u.oficina?.es_matriz), ...(u.proveedor ? ['licencia'] : [])];
 const app = document.getElementById('app'); let yo = null, limpiar, turno = 0;
@@ -69,10 +71,10 @@ function verCola(c) {
   el.innerHTML = !c.length && red.ok ? '' : String(html`<div class="cinta" style="background:${mal.length ? '#a3231b' : '#7a4a00'};color:#fff"><div role="status"><span>${red.ok ? '' : 'Sin señal. '}${c.length ? `${c.length} ${c.length === 1 ? 'registro guardado' : 'registros guardados'} en el teléfono, por enviar.` : 'Lo que registres se enviará al reconectar.'}</span>${c.length > 0 && red.ok && html`<button data-a="sync">Enviar ahora</button>`}${mal.map(o => html`<span>${o.titulo}: ${o.error} <button data-a="descartar" data-id="${o.id}">Descartar</button></span>`)}</div></div>`);
 }
 function ingreso(el) {
-  const ROL = { admin: ['Gerencia', 'Tablero, ajustes y todas las oficinas'], oficina: ['Oficina matriz', 'Guías, salida a bodega, caja y liquidación'], bodega: ['Bodeguero', 'Recibe, asigna carro y courier, y reporta daños'], courier: ['Courier', 'Recoge y entrega con fotos y GPS'], proveedor: ['Proveedor del sistema', 'Licencia, pagos y suspensión del servicio'] };
+  const ROL = { admin: ['Gerencia', 'Tablero, ajustes y todas las oficinas'], oficina: ['Oficina matriz', 'Guías, salida a bodega, caja y liquidación'], bodega: ['Bodeguero', 'Recibe, asigna carro y courier, y reporta daños'], courier: ['Courier', 'Recoge y entrega con fotos y GPS'], cliente: ['Cliente a crédito', 'Genera sus guías con el precio acordado'], proveedor: ['Proveedor del sistema', 'Licencia, pagos y suspensión del servicio'] };
   const entrar = async d => { yo = await api.entrar(d); iniciar(); ir(menu(yo)[0]); };
   montar(el, DEMO ? html`<main style="max-width:620px"><h1>¿Con qué rol quieres probar?</h1><p class="nota">En producción se entra con correo y contraseña.</p><ul class="lista">${Object.entries(ROL).map(([k, [a, b]]) => html`<li><button class="it" data-a="rol" data-r="${k}"><span><b>${a}</b><span class="nota">${b}</span></span><span aria-hidden="true">→</span></button></li>`)}</ul></main>`
-    : html`<main style="max-width:420px"><h1>Ingreso del personal</h1><form class="f"><label class="a">Correo<input name="correo" type="email" autocomplete="username" required></label><label class="a">Contraseña<input name="clave" type="password" autocomplete="current-password" required></label><button class="b g a" type="submit">Entrar</button></form></main>`, { rol: b => entrar({ rol: b.dataset.r }) });
+    : html`<main style="max-width:420px"><h1>Ingreso</h1><p class="nota">Personal y clientes a crédito.</p><form class="f"><label class="a">Correo<input name="correo" type="email" autocomplete="username" required></label><label class="a">Contraseña<input name="clave" type="password" autocomplete="current-password" required></label><button class="b g a" type="submit">Entrar</button></form></main>`, { rol: b => entrar({ rol: b.dataset.r }) });
   const f = el.querySelector('form'); if (f) alEnviar(f, entrar);
 }
 let iniciada; function iniciar() { if (iniciada) return; iniciada = true; iniciarCola(api, () => yo?.id || ''); alCambiar(verCola); }

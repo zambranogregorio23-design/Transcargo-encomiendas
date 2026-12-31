@@ -1,8 +1,10 @@
 import { html, crudo, montar, fechaHora, fecha, fotosEntrega, ESTADOS } from '../ui.js';
 import { CONFIG, DEMO } from '../config.js';
+// la creó el remitente desde su portal y aún no lleva la mercadería a la oficina
+const porEntregar = g => g.estado === 'generada' && g.eventos?.length === 1 && g.eventos[0].detalle === 'Guía creada por el remitente';
 const PASOS = [['recolectada', 'Recolectada'], ['generada', 'En oficina'], ['en_bodega', 'En bodega'], ['en_ruta', 'En ruta'], ['entregada', 'Entregada']];
 function tarjeta(g) {
-  const ps = g.recoleccion ? PASOS : PASOS.slice(1), k = ps.findIndex(p => p[0] === (g.estado === 'novedad' ? 'en_ruta' : g.estado));
+  const ps = g.recoleccion ? PASOS : PASOS.slice(1).map(p => p[0] === 'generada' && porEntregar(g) ? [p[0], 'Guía creada'] : p), k = ps.findIndex(p => p[0] === (g.estado === 'novedad' ? 'en_ruta' : g.estado));
   return html`<section class="tarj" aria-label="Estado del envío"><div class="eleg"><span class="num">${g.numero}</span>${g.fragil && html`<span class="marca-f">FRÁGIL</span>`}</div>
     <div class="ruta"><div><small>Desde</small>${g.origen}</div><div><small>Hacia</small>${g.destino || 'Por definir'}</div></div>
     ${g.estado === 'anulada' ? html`<p class="error">Este envío fue anulado. Comunícate con la oficina de origen.</p>` : html`<ol class="pasos" style="--n:${ps.length}">${ps.map(([e, t], i) => html`<li class="${i < k ? 'h' : i === k ? 'h ya' : ''}" ${i === k && html`aria-current="step"`}>${t}${e === 'en_ruta' && i <= k && html`<br>hacia ${g.provincia_destino}`}</li>`)}</ol>`}
