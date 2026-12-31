@@ -17,6 +17,7 @@ textarea{min-height:76px;resize:vertical}label small,.nota{color:var(--sub);font
 .sec{border:0;padding:0;margin:0 0 30px}.sec legend{font-size:20px;font-weight:700;padding:0;margin-bottom:12px}
 .seg{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.seg label{position:relative;cursor:pointer}.seg input{position:absolute;opacity:0;inset:0}.seg span{display:flex;align-items:center;min-height:46px;padding:6px 16px;border-radius:var(--r);box-shadow:inset 0 0 0 1.5px var(--linea);font-weight:600;font-size:15px}
 .seg input:checked+span{background:var(--campo);color:#fff;box-shadow:none}.seg .fr input:checked+span{background:var(--rojo)}.seg input:focus-visible+span{outline:3px solid #e09a00;outline-offset:2px}
+.ver{display:block;position:relative}.ver input{padding-right:92px}.ver button{position:absolute;right:4px;bottom:4px;min-height:40px;padding:0 14px;border:0;background:none;color:var(--verde);font:inherit;font-weight:650;cursor:pointer}
 .panel{background:var(--panel);border-radius:14px;padding:16px;margin-bottom:16px}
 .estado{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:650;white-space:nowrap}.estado::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--sub)}
 .e-en_bodega::before{background:var(--verde)}.e-en_ruta::before{background:#e58a00}.e-entregada::before{background:var(--ok)}.e-novedad::before,.e-anulada::before{background:var(--mal)}
@@ -81,3 +82,5 @@ h1,h2,.sec legend{font-stretch:80%;font-weight:800}h1{font-size:34px}h2,.sec leg
 .cuadre{padding:12px 14px;border-radius:12px;background:var(--fondo2,#eef5f0)}.cuadre div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.cuadre .s{border-top:1px solid var(--linea);margin-top:4px;padding-top:7px}.cuadre p{margin:8px 0 0;font-weight:700;font-size:18px}.cuadre .bien{color:var(--campo)}
 .cuadre span{flex:1;min-width:0}.cuadre b{white-space:nowrap}
 .lk{background:none;border:0;padding:8px 0;min-height:44px;font:inherit;font-weight:650;color:var(--campo);text-decoration:underline;text-align:start;cursor:pointer}
+
+.enlace{border:0;background:none;color:var(--verde);font:inherit;font-weight:600;text-decoration:underline;min-height:44px;cursor:pointer}

@@ -2,6 +2,7 @@
 import { CONFIG } from '../config.js';
 import { cargar } from '../ui.js';
 import { red } from '../offline.js';
+const INTERNO = '@transcargo-encomiendas.netlify.app';   // quien entra con cédula tiene un correo interno que no recibe mensajes
 let sb; const FOTOS = ['paquete', 'receptor', 'guia_firmada'];
 const cliente = async () => { if (!sb) { await cargar('supabase'); sb = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY); } return sb; };
 const listo = ({ data, error, status }) => { if (error) { const e = new Error(error.message); e.red = status === 0 || status >= 500 || /fetch/i.test(error.message); throw e; } return data; };
@@ -26,7 +27,7 @@ export const api = {
     if (!p) { await s.auth.signOut(); throw new Error('Tu usuario aún no tiene un rol asignado'); }
     localStorage.setItem('perfil', JSON.stringify(p)); return p;
   },
-  async entrar({ correo, clave }) { const { error } = await (await cliente()).auth.signInWithPassword({ email: correo, password: clave }); if (error) throw new Error('Correo o contraseña incorrectos'); return this.sesion(); },
+  async entrar({ usuario, clave }) { const u = usuario.trim(), { error } = await (await cliente()).auth.signInWithPassword({ email: u.includes('@') ? u : u.replace(/[^0-9A-Za-z]/g, '').toLowerCase() + INTERNO, password: clave }); if (error) throw new Error(/fetch|network/i.test(error.message) ? 'Sin conexión. Revisa tu internet' : /banned/i.test(error.message) ? 'Tu usuario está desactivado' : 'Usuario o contraseña incorrectos'); return this.sesion(); },
   async salir() { localStorage.removeItem('perfil'); await (await cliente()).auth.signOut(); },
   rastrear: c => rpc('rastrear_guia', { p_codigo: c }),
   async catalogos() {
@@ -62,10 +63,10 @@ export const api = {
   inventario: () => rpc('inventario_bodega'), couriers: () => rpc('couriers_de_mi_oficina'), porRecibir: () => rpc('por_recibir'),
   async porEnviar() { return listo(await (await tabla('guias')).select('id,numero,destinatario_nombre,ciudad_destino,bultos,fragil,condicion,total,pagado,enviada_bodega_en').eq('estado', 'generada').order('creado_en').limit(500)); },
   enviarABodega: guias => rpc('enviar_a_bodega', { p_guias: guias }),
-  async vehiculos() { const v = listo(await (await tabla('despachos')).select('placa,chofer').order('salida_en', { ascending: false }).limit(200)); return [...new Map(v.reverse().map(x => [x.placa, x])).values()]; },
+  async vehiculos() { const v = listo(await (await tabla('despachos')).select('placa,chofer').order('salida_en', { ascending: false }).limit(200)); const reg = await rpc('camiones_viaje').catch(() => []), k = p => p.replace('-', ''); return [...new Map([...v.reverse(), ...reg].map(x => [k(x.placa), x])).values()]; },
   async constancia(x) { const { data, error } = await (await cliente()).functions.invoke('constancia', { body: x }); if (error) throw new Error('No se pudo consultar'); return data; },
   async empleados() { return listo(await (await tabla('empleados')).select('*').order('nombre')); },
-  async guardarEmpleado(e) { const { error } = await (await tabla('empleados')).upsert(e); if (error) throw new Error(/duplicate/i.test(error.message) ? (/perfil/.test(error.message) ? 'Ese usuario ya está unido a otro empleado' : 'Ya existe un empleado con esa cédula') : error.message); },
+  async guardarEmpleado({ foto, ...e }, antes) { if (foto) { const ruta = `${e.id}/${crypto.randomUUID()}.jpg`; if (!await subir(ruta, foto, 'domicilios')) throw new Error('No se pudo subir la foto de la casa'); e.casa_foto = ruta; } const { error } = await (await tabla('empleados')).upsert(e); if (error) throw new Error(/duplicate/i.test(error.message) ? (/perfil/.test(error.message) ? 'Ese usuario ya está unido a otro empleado' : 'Ya existe un empleado con esa cédula') : error.message); if (foto && antes) await (await cliente()).storage.from('domicilios').remove([antes]); },
   personalViaje: () => rpc('personal_viaje'), cuentaCourier: (c, d, h) => rpc('cuenta_courier', { p_courier: c, p_desde: d, p_hasta: h }),
   async gasto({ foto, courier_id, ...p }) { if (foto) await subir(`${courier_id}/${p.id}.jpg`, foto, 'gastos'); return rpc('registrar_gasto', { p: { ...p, con_foto: !!foto } }); },
   async deposito({ foto, courier_id, ...p }) { await subir(`${courier_id}/${p.id}.jpg`, foto, 'vouchers'); return rpc('registrar_deposito', { p }); },
@@ -111,8 +112,14 @@ export const api = {
   enviarCierre: p => rpc('enviar_cierre', { p }), miCaja: () => rpc('mi_caja'), porLiquidar: () => rpc('couriers_por_liquidar'), liquidar: p => rpc('liquidar_courier', { p }),
   async liquidaciones() { return listo(await (await tabla('liquidaciones')).select('*, courier:perfiles!liquidaciones_courier_id_fkey(nombre)').order('recibido_en', { ascending: false }).limit(15)); },
   async guardarOficina({ id, ...o }) { if (id) listo(await (await tabla('oficinas')).update(o).eq('id', id)); else { const n = listo(await (await tabla('oficinas')).insert(o).select('id').single()); listo(await (await tabla('puntos_emision')).insert({ oficina_id: n.id, codigo: '001' })); } },
-  async usuarios() { return listo(await (await tabla('perfiles')).select('*, oficina:oficinas(nombre)').order('nombre')); },
-  async crearUsuario(u) { const { data, error } = await (await cliente()).functions.invoke('usuarios', { body: u }); if (error || data?.error) throw new Error(data?.error || 'No se pudo crear el usuario. Intenta de nuevo.'); },
+  usuarios: () => rpc('usuarios_lista'),
+  async crearUsuario(u) { const { data, error } = await (await cliente()).functions.invoke('usuarios', { body: u }); if (error || data?.error) throw new Error(data?.error || 'No se pudo crear el usuario. Intenta de nuevo.'); return data.id; },
+  async ponerClave(id, clave) { const { data, error } = await (await cliente()).functions.invoke('usuarios', { body: { accion: 'clave', id, clave } }); if (error || data?.error) throw new Error(data?.error || 'No se pudo cambiar la contraseña. Intenta de nuevo.'); },
+  async cambiarMiClave(clave) { const { error } = await (await cliente()).auth.updateUser({ password: clave }); if (error) throw new Error(/different/i.test(error.message) ? 'Escribe una contraseña distinta a la actual' : /reauth|recent/i.test(error.message) ? 'Por seguridad, sal, vuelve a entrar e inténtalo de nuevo' : 'No se pudo cambiar. Usa al menos 8 caracteres'); },
+  async fotoCasa(ruta) { return (await (await cliente()).storage.from('domicilios').createSignedUrl(ruta, 600)).data?.signedUrl; },
+  async camiones() { return listo(await (await tabla('camiones')).select('*, meses:camion_meses(mes,valor,pagos:camion_pagos(*))').order('placa')).map(c => ({ ...c, pagos: c.meses.flatMap(m => m.pagos).sort((a, b) => a.creado_en < b.creado_en ? 1 : -1) })); },
+  async guardarCamion(c) { const { error } = await (await tabla('camiones')).upsert(c); if (error) throw new Error(/duplicate/i.test(error.message) ? (/chasis/.test(error.message) ? 'Ese número de chasis ya está registrado' : 'Esa placa ya está registrada') : error.message); },
+  pagarCamion: p => rpc('pagar_camion', { p }), anularPagoCamion: (id, m) => rpc('anular_pago_camion', { p_id: id, p_motivo: m }),
   async activarUsuario(id, activo) { listo(await (await tabla('perfiles')).update({ activo }).eq('id', id)); },
   async guardarFirma({ archivo, clave, vence }) {
     const ruta = `firma-${Date.now()}.p12`; listo(await (await cliente()).storage.from('firmas').upload(ruta, archivo)); await rpc('guardar_firma', { p_ruta: ruta, p_clave: clave, p_vence: vence || null });
