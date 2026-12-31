@@ -16,7 +16,7 @@ export const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-10
 export const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export const ESTADOS = { por_recolectar: 'Por recolectar', recolectada: 'Recolectada', generada: 'En oficina', en_bodega: 'En bodega', en_ruta: 'En ruta', novedad: 'Con novedad', entregada: 'Entregada', anulada: 'Anulada' };
-export const CONDICION = { pagada: 'Pagada', al_cobro: 'Al cobro', credito: 'Crédito' };
+export const CONDICION = { pagada: 'Cancelada', al_cobro: 'Por cobrar', credito: 'A crédito' };
 export const FORMAS = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta' };
 export const SRI = { borrador: 'Borrador, sin enviar', pendiente: 'Por enviar', firmada: 'Firmada', recibida: 'Recibida', autorizada: 'Autorizada', devuelta: 'Devuelta', no_autorizada: 'No autorizada', anulada: 'Anulada' };
 export const TIPO_ID = { '05': 'Cédula', '04': 'RUC', '06': 'Pasaporte', '08': 'Identificación del exterior', '07': 'Consumidor final' };

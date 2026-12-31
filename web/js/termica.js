@@ -15,6 +15,7 @@ function rollo(d, logo) {
     dato(k, v, tam = 9.5, n = 4) { if (!v) return; const y0 = t.y; d.setFontSize(tam); t.texto(k, 7.5, 0, { fijo: 1 }); t.y = y0; t.texto(v, tam, 1, { x: 15, n }); },
     linea(g = .4) { t.y += .8; d.setLineWidth(g); d.line(X, t.y, X + A, t.y); t.y += 1.4; },
     franja(s, tam = 13) { const h = tam * .3528 + 3; d.setFillColor(0); d.rect(X, t.y, A, h, 'F'); d.setTextColor(255); d.setFontSize(tam); d.setFont('helvetica', 'bold'); d.text(s, W / 2, t.y + h / 2 + tam * .3528 * .35, { align: 'center' }); d.setTextColor(0); t.y += h + 1.6; },
+    casilla(x, y, si) { d.setLineWidth(.4); d.rect(X + x, y + .2, 3.8, 3.8); if (si) { d.setLineWidth(.8); d.line(X + x + .8, y + 1, X + x + 3, y + 3.2); d.line(X + x + 3, y + 1, X + x + .8, y + 3.2); } },
     // barras alineadas a puntos enteros del cabezal: bordes nítidos
     codigo(s, alto = 17) { const { b, ancho } = barras(s), m = Math.max(2, Math.floor(A * .94 / ancho / PUNTO)) * PUNTO, x = Math.round((W - ancho * m) / 2 / PUNTO) * PUNTO; d.setFillColor(0); b.forEach(([p, n]) => d.rect(x + p * m, t.y, n * m, alto, 'F')); t.y += alto + .8; t.texto(s, 15, 1, { al: 'c' }); },
     cabecera(dir) { if (logo) d.addImage(logo, 'PNG', X, t.y, 25, 15); const y0 = t.y; t.y += 1.5; t.texto('TRANSCARGO S.A', 14, 1, { x: 27 }); t.texto(CONFIG.giro, 7.5, 0, { x: 27, m: 0 }); t.texto(dir, 7.5, 0, { x: 27, n: 2, m: 0 }); t.y = Math.max(t.y, y0 + 15) + 1.5; } };
@@ -28,6 +29,9 @@ async function imprimir(nombre, hojas) {
   await imprimirPDF(nombre, d);
 }
 
+/** Las tres formas de pago con la elegida marcada. */
+const casillero = (t, c) => { t.linea(); const y = t.y; Object.entries({ pagada: 'CANCELADA', al_cobro: 'POR COBRAR', credito: 'CRÉDITO' }).forEach(([k, n], i) => { const x = [0, 26, 53][i]; t.casilla(x, y, k === c); t.y = y; t.texto(n, 8, k === c, { x: x + 5 }); }); t.y = y + 5.6; };
+
 /** Una hoja para la firma, que vuelve a la matriz, y una por cada bulto. */
 export async function guiaTermica(g, cat) {
   const cobra = g.condicion === 'al_cobro' && g.total > g.pagado, prov = cat.provincias.find(p => p.codigo === g.provincia_destino)?.nombre || '', rep = prov.toLowerCase().startsWith(g.ciudad_destino.toLowerCase().split(' ').slice(0, 2).join(' '));
@@ -37,7 +41,8 @@ export async function guiaTermica(g, cat) {
     t.linea(); t.texto('Destino', 7.5, 0, { m: 0 }); t.grande(g.ciudad_destino.toUpperCase(), 25, 15, { m: .3 }); if (prov && !rep) t.texto(prov.toUpperCase(), 11, 1);
     t.linea(); t.texto('Destinatario', 7.5, 0, { m: .2 }); t.texto(g.destinatario_nombre, 13, 1, { n: 3 }); t.texto(g.direccion_destino, 10, 1, { n: 4 }); if (g.referencia_destino) t.texto('Ref. ' + g.referencia_destino, 9, 0, { n: 3 });
     t.dato('Teléfono', g.destinatario_telefono, 12); t.dato('C.I. / RUC', g.destinatario?.identificacion, 10.5);
-    if (cobra) { t.y += .6; t.franja('VALOR A COBRAR', 11); t.y -= .8; t.grande(dinero(g.total - g.pagado), 34, 20, { al: 'c' }); } else t.franja(g.condicion === 'credito' ? 'A CRÉDITO: NO COBRAR' : 'PAGADA: NO COBRAR', 12);
+    casillero(t, g.condicion);
+    if (cobra) { t.y += .6; t.franja('VALOR A COBRAR', 11); t.y -= .8; t.grande(dinero(g.total - g.pagado), 34, 20, { al: 'c' }); } else t.franja(g.condicion === 'credito' ? 'A CRÉDITO: NO COBRAR' : 'CANCELADA: NO COBRAR', 12);
     t.dato('Factura', g.factura?.numero || 'Sin factura');
     t.linea(); t.dato('Contenido', g.descripcion, 9.5, 4); t.dato('Bultos', `${g.bultos}${g.peso_kg ? `   ·   Peso ${g.peso_kg} kg` : ''}`, 11); if (g.valor_declarado) t.dato('Declarado', dinero(g.valor_declarado)); if (g.fragil) t.franja('FRÁGIL', 18);
     t.linea(); t.dato('Remitente', g.remitente.razon_social, 9.5, 2); t.dato('Origen', g.oficina.ciudad); t.dato('Teléfono', g.remitente.telefono); t.dato('Emisión', hora(g.creado_en), 9);

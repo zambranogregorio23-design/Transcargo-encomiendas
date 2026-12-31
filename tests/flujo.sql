@@ -237,6 +237,17 @@ select t_como('00000000-0000-0000-0000-0000000000ac'); select t_falla($$select g
 select t_como(:'B'); select recibir_en_bodega(:'nk'); select t_como(:'A'); update tarifas_cliente set precio = 10 where id='00000000-0000-0000-0000-0000000000d1'; select t_igual((creditos_lista()->0->>'saldo') is not null,true,'gerencia ve saldos'); update accesos_cliente set activo=false where user_id=:'K';
 select t_como(:'K'); select t_falla($$select guias_cliente()$$,'permiso'); select t_como(:'A'); update accesos_cliente set activo=true where user_id=:'K'; select t_como(:'K'); select t_igual((guias_cliente(:'nk')->0->>'total')::numeric,29.50,'cambiar tarifa no altera la guía'); select t_igual((select razon_social from clientes where identificacion='0926687856'),null,'sin leer clientes');
 select t_como(:'A'); select t_igual((select razon_social from clientes where identificacion='0926687856'),'Destino Prueba','no altera la ficha existente');
+-- el cliente elige la forma de pago
+select t_como(:'A'); update clientes set credito_aprobado=false where id='00000000-0000-0000-0000-0000000000c1'; select t_como(:'K');
+\set L ',"lineas":[{"tarifa_id":"00000000-0000-0000-0000-0000000000d2","cantidad":2}]'
+select t_falla(format('select crear_guia_cliente(%L)','{'||replace(:'G','00fa"','00fb"')||:'L'||',"condicion":"credito"}'),'crédito no está activo'); select t_falla(format('select crear_guia_cliente(%L)','{'||replace(:'G','00fa"','00fb"')||:'L'||',"condicion":"gratis"}'),'forma de pago');
+select crear_guia_cliente(('{'||replace(:'G','00fa"','00fb"')||:'L'||',"condicion":"pagada","pagado":16}')::jsonb)->>'numero' as np \gset
+select crear_guia_cliente(('{'||replace(:'G','00fa"','00fc"')||:'L'||',"condicion":"al_cobro"}')::jsonb)->>'numero' as nq \gset
+select t_igual((guias_cliente(:'np')->0->>'pagado')::numeric,0::numeric,'cancelada nace sin cobrar'); select t_igual(jsonb_array_length(guias_cliente(:'nq')),1,'ve sus guías por cobrar'); select t_igual(guias_cliente(:'nq')->0->>'condicion','al_cobro','por cobrar');
+select t_como(:'A'); select t_igual((select pagador_id=destinatario_id from guias where numero=:'nq'),true,'por cobrar paga quien recibe');
+select t_falla($$select enviar_a_bodega(array['00000000-0000-0000-0000-0000000000fb']::uuid[])$$,'falta cobrar'); select t_como(:'B'); select t_falla(format('select recibir_en_bodega(%L)',:'np'),'falta cobrar');
+select t_como(:'A'); select registrar_cobro('00000000-0000-0000-0000-0000000000fb',16,'efectivo'); select t_igual(enviar_a_bodega(array['00000000-0000-0000-0000-0000000000fb','00000000-0000-0000-0000-0000000000fc']::uuid[]),2,'cobrada sale; por cobrar sale');
+update clientes set credito_aprobado=true where id='00000000-0000-0000-0000-0000000000c1';
 -- licencia: ni el administrador del cliente puede tocarla
 select t_igual(estado_licencia()->>'estado','activa','sin vencimiento'); select t_igual(estado_licencia()->>'proveedor','false','admin no es proveedor');
 select t_falla($$select administrar_licencia('{"accion":"reactivar"}')$$,'Solo el proveedor'); select t_falla($$update licencia set vence=null$$,'permission denied'); select t_falla($$insert into proveedores values (auth.uid())$$,'permission denied');

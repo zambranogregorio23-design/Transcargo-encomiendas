@@ -1,4 +1,4 @@
-import { html, crudo, montar, aviso, opciones, alEnviar, uuid, fechaHora, dialogo, estado } from '../ui.js';
+import { html, crudo, montar, aviso, opciones, alEnviar, uuid, fechaHora, dialogo, estado, dinero, r2 } from '../ui.js';
 import { DEMO } from '../config.js';
 import { abrirCamara, leerFoto } from '../scanner.js';
 import { ejecutar } from '../offline.js';
@@ -58,15 +58,15 @@ export async function despacho(el, api) {
 
 // ───────── Oficina: salida de la mercadería hacia bodega ─────────
 export async function salida(el, api, _a, yo) {
-  const l = await api.porEnviar(), pend = l.filter(g => !g.enviada_bodega_en), cam = l.filter(g => g.enviada_bodega_en), sel = new Set(); let lec;
+  const l = await api.porEnviar(), pend = l.filter(g => !g.enviada_bodega_en), cam = l.filter(g => g.enviada_bodega_en), sel = new Set(), debe = g => g.condicion === 'pagada' ? r2(g.total - g.pagado) : 0; let lec;
   const cuenta = () => { el.querySelector('#n').textContent = `${sel.size} ${sel.size === 1 ? 'guía' : 'guías'}`; el.querySelector('#nb').textContent = `${pend.filter(g => sel.has(g.id)).reduce((a, g) => a + g.bultos, 0)} bultos`; };
   const marcar = (g, si) => { si ? sel.add(g.id) : sel.delete(g.id); el.querySelector(`[value="${g.id}"]`).checked = si; cuenta(); };
   montar(el, html`<main style="max-width:760px"><h1>Salida a bodega</h1>${pend.length ? html`<p class="nota">Escanea o marca las guías que entregas a bodega.</p><div style="height:12px"></div>${lector}
-    <div class="eleg"><h2 style="margin:0">En oficina: ${pend.length}</h2><button type="button" class="b s" data-a="todo">Marcar todas</button></div><ul class="lista" style="margin:8px 0 22px">${pend.map(g => html`<li><label class="it chk"><input type="checkbox" value="${g.id}"><span style="flex:1;text-align:start"><b class="num">${g.numero}</b><span class="nota">${g.destinatario_nombre}, ${g.ciudad_destino}</span></span><span>${g.bultos} b.${g.fragil && html`<br><span class="marca-f">FRÁGIL</span>`}</span></label></li>`)}</ul>
+    <div class="eleg"><h2 style="margin:0">En oficina: ${pend.length}</h2><button type="button" class="b s" data-a="todo">Marcar todas</button></div><ul class="lista" style="margin:8px 0 22px">${pend.map(g => html`<li><label class="it chk"><input type="checkbox" value="${g.id}" ${debe(g) > 0 && 'disabled'}><span style="flex:1;text-align:start"><b class="num">${g.numero}</b><span class="nota">${g.destinatario_nombre}, ${g.ciudad_destino}</span></span><span>${g.bultos} b.${g.fragil && html`<br><span class="marca-f">FRÁGIL</span>`}${debe(g) > 0 && html`<br><a class="marca-f" href="#guia-${g.numero}">Cobrar ${dinero(debe(g))}</a>`}</span></label></li>`)}</ul>
     <form class="env"><div class="total"><div><b id="n">0 guías</b><small id="nb">0 bultos</small></div><button class="b" type="submit">Dar salida</button></div></form>` : html`<p>No hay mercadería pendiente de enviar a bodega.</p>`}
-    ${cam.length > 0 && html`<h2 style="margin-top:28px">En camino, bodega aún no recibe: ${cam.length}</h2><ul class="lista">${cam.map(g => html`<li><a class="it" href="#guia-${g.numero}"><span><b class="num">${g.numero}</b><span class="nota">${g.destinatario_nombre}, ${g.ciudad_destino}</span></span><span class="nota">${fechaHora(g.enviada_bodega_en)}</span></a></li>`)}</ul>`}</main>`, { camara: b => lec.camara(b), todo: () => pend.forEach(g => marcar(g, true)) });
+    ${cam.length > 0 && html`<h2 style="margin-top:28px">En camino, bodega aún no recibe: ${cam.length}</h2><ul class="lista">${cam.map(g => html`<li><a class="it" href="#guia-${g.numero}"><span><b class="num">${g.numero}</b><span class="nota">${g.destinatario_nombre}, ${g.ciudad_destino}</span></span><span class="nota">${fechaHora(g.enviada_bodega_en)}</span></a></li>`)}</ul>`}</main>`, { camara: b => lec.camara(b), todo: () => pend.filter(g => !debe(g)).forEach(g => marcar(g, true)) });
   if (!pend.length) return;
-  lec = activarLector(el, async c => { const k = c.toUpperCase().replace(/[^0-9A-Z]/g, ''), g = pend.find(g => g.numero === k); if (!g) throw new Error(`${k} no está pendiente en tu oficina`); marcar(g, true); aviso(`${k} marcada, ${g.bultos} ${g.bultos === 1 ? 'bulto' : 'bultos'}`); });
+  lec = activarLector(el, async c => { const k = c.toUpperCase().replace(/[^0-9A-Z]/g, ''), g = pend.find(g => g.numero === k); if (!g) throw new Error(`${k} no está pendiente en tu oficina`); if (debe(g) > 0) throw new Error(`${k} está como cancelada: primero registra el cobro de ${dinero(debe(g))}`); marcar(g, true); aviso(`${k} marcada, ${g.bultos} ${g.bultos === 1 ? 'bulto' : 'bultos'}`); });
   el.addEventListener('change', e => { if (e.target.type === 'checkbox') marcar(pend.find(g => g.id === e.target.value), e.target.checked); });
   alEnviar(el.querySelector('.env'), async () => { if (!sel.size) throw new Error('Escanea o marca al menos una guía'); const n = await api.enviarABodega([...sel]); aviso(`${n} ${n === 1 ? 'guía salió' : 'guías salieron'} hacia bodega`); lec.parar(); await salida(el, api, _a, yo); });
   return () => lec.parar();
