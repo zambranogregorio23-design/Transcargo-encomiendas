@@ -15,7 +15,22 @@ async function misRecogidas(api, yo) {
   l ??= await kv.get(k) || []; const h = new Set((await cola()).filter(o => ['recolectar', 'recoleccionFallida'].includes(o.tipo) && !o.error).map(o => o.datos.id)); return l.filter(r => !h.has(r.id));
 }
 export async function ruta(el, api, _a, yo) {
-  const todas = await misGuias(api, yo), l = todas.filter(g => g.estado !== 'en_bodega'), esp = todas.filter(g => g.estado === 'en_bodega'), rs = await misRecogidas(api, yo), cobrar = l.reduce((a, g) => a + g.por_cobrar, 0);
+  let guias = await misGuias(api, yo), recs = await misRecogidas(api, yo), vivo = true, ocupado;
+  pintarRuta(el, guias, recs);
+  // la ruta cambia cuando reasignan: se revisa sola y avisa qué cambió
+  const mirar = async () => {
+    if (!vivo || ocupado || document.hidden || !red.ok) return; ocupado = true;
+    try {
+      const g = await misGuias(api, yo), r = await misRecogidas(api, yo); if (!vivo || JSON.stringify([g, r]) === JSON.stringify([guias, recs])) return;
+      const k = [...g, ...r].map(x => x.id), antes = [...guias, ...recs].map(x => x.id), mas = k.filter(x => !antes.includes(x)).length, menos = antes.filter(x => !k.includes(x)).length;
+      guias = g; recs = r; pintarRuta(el, g, r); if (mas || menos) aviso(['Tu ruta cambió:', [mas && `${mas} ${mas === 1 ? 'nueva' : 'nuevas'}`, menos && `${menos} ${menos === 1 ? 'salió' : 'salieron'} de tu lista`].filter(Boolean).join(' y ')].join(' '));
+    } catch { /* sin señal: queda la última copia */ } finally { ocupado = false; }
+  };
+  const t = setInterval(mirar, 60000); document.addEventListener('visibilitychange', mirar); addEventListener('online', mirar);
+  return () => { vivo = false; clearInterval(t); document.removeEventListener('visibilitychange', mirar); removeEventListener('online', mirar); };
+}
+function pintarRuta(el, todas, rs) {
+  const l = todas.filter(g => g.estado !== 'en_bodega'), esp = todas.filter(g => g.estado === 'en_bodega'), cobrar = l.reduce((a, g) => a + g.por_cobrar, 0);
   montar(el, html`<main style="max-width:640px"><h1>${l.length ? `${l.length} ${l.length === 1 ? 'entrega pendiente' : 'entregas pendientes'}` : 'No tienes entregas pendientes'}</h1><p>${cobrar > 0 ? html`Por cobrar hoy: <b>${dinero(cobrar)}</b>` : l.length ? 'Nada por cobrar en esta ruta.' : 'Cuando bodega te asigne entregas, aparecerán aquí.'}</p>
     ${rs.length > 0 && html`<h2 style="margin-top:20px">Por recoger: ${rs.length}</h2><ul class="lista" style="margin-bottom:26px">${rs.map(r => html`<li><a class="it" href="#recoger-${r.codigo}"><span><b>${r.cliente}</b><span class="nota">${r.direccion}, ${r.ciudad}<br>${r.descripcion}, ${r.bultos} ${r.bultos === 1 ? 'bulto' : 'bultos'}</span></span><span class="nota">${fecha(r.fecha).slice(0, 5)}<br>${r.franja}</span></a></li>`)}</ul>${l.length > 0 && html`<h2>Por entregar</h2>`}`}<ul class="lista">${l.map(g => html`<li><a class="it" href="#entrega-${g.numero}"><span><b>${g.destinatario}</b><span class="nota">${g.direccion}, ${g.ciudad}<br>${g.numero} · ${g.bultos} ${g.bultos === 1 ? 'bulto' : 'bultos'}${g.estado === 'novedad' && ' · con novedad'}</span></span><span>${g.fragil && html`<span class="marca-f">FRÁGIL</span><br>`}${g.por_cobrar > 0 && html`<b>${dinero(g.por_cobrar)}</b>`}</span></a></li>`)}</ul>${esp.length > 0 && html`<h2 style="margin-top:26px">Aún en bodega: ${esp.length}</h2><p class="nota">Podrás entregarlas cuando bodega les dé salida.</p><ul class="lista">${esp.map(g => html`<li class="it" style="cursor:default"><span><b>${g.destinatario}</b><span class="nota">${g.numero} · ${g.ciudad}</span></span></li>`)}</ul>`}</main>`);
 }
