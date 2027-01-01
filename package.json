@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "npx serve web",
-    "test": "node --test tests/sri.test.mjs",
+    "test": "node --test tests/sri.test.mjs tests/ruteo.test.mjs",
     "android": "npx cap sync android && npx cap open android"
   },
   "devDependencies": {

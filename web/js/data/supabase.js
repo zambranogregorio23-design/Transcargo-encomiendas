@@ -87,6 +87,7 @@ export const api = {
   async guardarTarifa({ id, ...t }) { const q = await tabla('tarifas_cliente'), { error } = await (id ? q.update(t).eq('id', id) : q.insert(t)); if (error) throw new Error(/tarifa_unica/.test(error.message) ? 'Ese tipo de bulto ya tiene precio para ese destino' : error.message); },
   async activarAcceso(id, activo) { listo(await (await tabla('accesos_cliente')).update({ activo }).eq('user_id', id)); },
   licencia: () => rpc('estado_licencia'), administrarLicencia: p => rpc('administrar_licencia', { p }),
+  rutasEntregas: () => rpc('rutas_entregas'), rutasAvance: () => rpc('rutas_avance'), despacharRuta: p => rpc('despachar_ruta', { p }), ubicarPunto: (t, id, p, aprox = false) => rpc('ubicar_punto', { p_tipo: t, p_id: id, p_lat: p.lat, p_lng: p.lng, p_aprox: aprox }),
   viajes: () => rpc('viajes'), corregirViaje: p => rpc('corregir_viaje', { p }),
   despachar: p => rpc('despachar', { p }), misEntregas: () => rpc('mis_entregas'),
   async entregar({ fotos, voucher, courier_id, ...p }) {
