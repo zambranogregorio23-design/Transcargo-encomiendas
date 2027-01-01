@@ -1,3 +1,5 @@
+-- como en la API de Supabase: sin WHERE se rechaza. Se omite si la extensión no está instalada
+do $$ begin load 'safeupdate'; exception when others then raise notice 'safeupdate no instalado: no se prueba ese bloqueo'; end $$;
 -- Prueba de extremo a extremo: estados, dinero, idempotencia y permisos.
 \set ON_ERROR_STOP 1
 create function t_como(u text) returns void language sql as $$ select set_config('t.uid',u,false) $$;
@@ -25,7 +27,7 @@ insert into clientes(id,tipo_identificacion,identificacion,razon_social,credito_
  ('00000000-0000-0000-0000-0000000000c3','07','9999999999999','CONSUMIDOR FINAL',false,0);
 select t_igual((select cupo_credito from clientes where identificacion='1710034065'), 0::numeric, 'la oficina no se autoaprueba crédito');
 select t_igual((select count(*) from clientes where razon_social ilike '%prueba%'),2::bigint,'búsqueda');
-select t_falla($$update clientes set cupo_credito=5000$$,'administrador');
+select t_falla($$update clientes set cupo_credito=5000 where true$$,'administrador');
 \set J '"remitente_id":"00000000-0000-0000-0000-0000000000c1","destinatario_id":"00000000-0000-0000-0000-0000000000c2","provincia_destino":"09","ciudad_destino":"Guayaquil","direccion_destino":"Calle 1","descripcion":"Caja","bultos":2,"detalles":[{"servicio":"CARGA","cantidad":1,"precio":10},{"servicio":"EMBALAJE","cantidad":1,"precio":2.33}]'
 select crear_guia(('{"id":"00000000-0000-0000-0000-000000000001","condicion":"pagada","forma_pago":"efectivo","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}')::jsonb);
 select t_igual((crear_guia(('{"id":"00000000-0000-0000-0000-000000000001","condicion":"pagada","forma_pago":"efectivo","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}')::jsonb)->>'repetida'),'true','idempotente');
@@ -36,7 +38,7 @@ select t_igual((select right(clave_acceso,1)::int = 0 or length(clave_acceso)=49
 select t_igual((select array_agg(numero order by numero) from facturas),array['001-001-000000001','001-001-000000002'],'secuencial');
 select t_falla(format('select crear_guia(%L)','{"id":"00000000-0000-0000-0000-000000000003","condicion":"credito","pagador_id":"00000000-0000-0000-0000-0000000000c1",'||:'J'||'}'),'crédito aprobado');
 select t_falla($$insert into pagos(guia_id,oficina_id,condicion,forma,monto) select id,oficina_origen_id,'pagada','efectivo',5 from guias limit 1$$,'permission denied');
-select t_falla($$update guias set estado='entregada'$$,'permission denied');
+select t_falla($$update guias set estado='entregada' where true$$,'permission denied');
 select t_falla($$select tablero_gerencial('2020-01-01','2030-01-01')$$,'permiso');
 select t_falla($$select firma_secreto_id from storage.objects$$,'does not exist');
 select t_como(:'O2'); select t_igual((select count(*) from guias),0::bigint,'otra sucursal no ve las guías');
@@ -188,7 +190,7 @@ select t_como(:'C'); select t_falla($$select siniestros_visibles()$$,'permiso');
 select t_como(:'O2'); select t_igual(jsonb_array_length(siniestros_visibles()),0,'otra sucursal no lo ve'); select t_igual((select count(*) from storage.objects where bucket_id='siniestros'),0::bigint,'ni sus fotos'); select t_falla($$select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','confirmado','caja mojada')$$,'otra oficina');
 select t_como(:'O'); select t_igual((select count(*) from storage.objects where bucket_id='siniestros'),2::bigint,'la oficina ve las fotos'); select t_falla($$select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','confirmado','')$$,'Explica');
 select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','confirmado','Se avisó al cliente'); select t_falla($$select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','descartado','otra cosa')$$,'Solo gerencia');
-select t_falla($$update siniestros set estado='reportado'$$,'permission denied');
+select t_falla($$update siniestros set estado='reportado' where true$$,'permission denied');
 select t_como(:'A'); select verificar_siniestro('00000000-0000-0000-0000-0000000000e9','descartado','Empaque sin daño'); select t_igual(siniestros_visibles(:'n1')->0->>'estado','descartado','gerencia corrige');
 select t_igual((rastrear_guia(:'n1')::text ~* 'siniestro|mojada'),false,'el público no ve siniestros');
 -- público
@@ -201,7 +203,7 @@ reset role; set role authenticated; select t_como(:'O');
 select cerrar_caja(hoy_ec_t, 19.36) from (select (now() at time zone 'America/Guayaquil')::date hoy_ec_t) x;
 -- cierres para gerencia
 select (now() at time zone 'America/Guayaquil')::date::text as hoy, (select mi_oficina()::text) as uio_id \gset
-select t_falla(format('select cierres_gerencia(%L,%L)',:'hoy',:'hoy'),'permiso'); select t_falla(format('select revisar_cierre(%L,%L,%L)',:'uio_id',:'hoy','verificado'),'permiso'); select t_falla($$update cierres_caja set revision='verificado'$$,'permission denied');
+select t_falla(format('select cierres_gerencia(%L,%L)',:'hoy',:'hoy'),'permiso'); select t_falla(format('select revisar_cierre(%L,%L,%L)',:'uio_id',:'hoy','verificado'),'permiso'); select t_falla($$update cierres_caja set revision='verificado' where true$$,'permission denied');
 select t_como(:'A'); select t_igual((c->>'estado')||' '||(c->>'diferencia'),'por_verificar 0.00','cierre visible') from jsonb_array_elements(cierres_gerencia(:'hoy',:'hoy',:'uio_id'::uuid)) c;
 select t_igual((c->>'efectivo')::numeric - (c->>'gastos')::numeric - (c->>'depositos')::numeric,(c->>'debe')::numeric,'cuadra con lo guardado') from jsonb_array_elements(cierres_gerencia(:'hoy',:'hoy',:'uio_id'::uuid)) c; select t_igual(jsonb_array_length(c->'recaudos'),1,'recaudo del courier') from jsonb_array_elements(cierres_gerencia(:'hoy',:'hoy',:'uio_id'::uuid)) c;
 select t_falla(format('select revisar_cierre(%L,%L,%L)',:'uio_id',:'hoy','observado'),'Escribe qué'); select t_falla(format('select revisar_cierre(%L,%L,%L)',:'uio_id','2020-01-01','verificado'),'aún no cierra'); select t_falla($$select cierres_gerencia('2020-01-01','2026-01-01')$$,'un año');
@@ -232,7 +234,7 @@ select t_falla(format('select crear_guia_cliente(%L)','{'||replace(:'G','"09"','
 select t_igual((crear_guia_cliente(('{'||:'G'||',"lineas":[{"tarifa_id":"00000000-0000-0000-0000-0000000000d1","cantidad":3,"precio":0.01},{"tarifa_id":"00000000-0000-0000-0000-0000000000d2","cantidad":2,"precio":0.01}]}')::jsonb)->>'total')::numeric,29.50,'precio acordado, no el enviado');
 select t_igual(crear_guia_cliente(('{'||:'G'||',"lineas":[]}')::jsonb)->>'repetida','true','idempotente'); select t_igual((guias_cliente()->0->>'bultos')::int,5,'bultos sumados'); select t_igual((portal_cliente()->>'cupo')::numeric-(portal_cliente()->>'saldo')::numeric,70.50,'cupo disponible');
 select guias_cliente()->0->>'numero' as nk \gset
-select t_falla($$update tarifas_cliente set precio=0.01$$,'x') where false; update tarifas_cliente set precio = 0.01; select t_igual((portal_cliente()->'tarifas'->0->>'precio')::numeric,4.50,'el cliente no cambia precios');
+select t_falla($$update tarifas_cliente set precio=0.01 where true$$,'x') where false; update tarifas_cliente set precio = 0.01 where true; select t_igual((portal_cliente()->'tarifas'->0->>'precio')::numeric,4.50,'el cliente no cambia precios');
 select t_como('00000000-0000-0000-0000-0000000000ac'); select t_falla($$select guias_cliente()$$,'permiso'); select t_falla($$select portal_cliente()$$,'permiso');
 select t_como(:'B'); select recibir_en_bodega(:'nk'); select t_como(:'A'); update tarifas_cliente set precio = 10 where id='00000000-0000-0000-0000-0000000000d1'; select t_igual((creditos_lista()->0->>'saldo') is not null,true,'gerencia ve saldos'); update accesos_cliente set activo=false where user_id=:'K';
 select t_como(:'K'); select t_falla($$select guias_cliente()$$,'permiso'); select t_como(:'A'); update accesos_cliente set activo=true where user_id=:'K'; select t_como(:'K'); select t_igual((guias_cliente(:'nk')->0->>'total')::numeric,29.50,'cambiar tarifa no altera la guía'); select t_igual((select razon_social from clientes where identificacion='0926687856'),null,'sin leer clientes');
@@ -257,12 +259,12 @@ update camiones set valor_mensual=900 where placa='ABC-1234'; select t_falla(for
 select t_falla(format('select pagar_camion(%L)','{"id":"00000000-0000-0000-0000-0000000000f2","tipo":"parcial","monto":-5,'||:'M'||'}'),'valor pagado');
 select pagar_camion(('{"id":"00000000-0000-0000-0000-0000000000f2","tipo":"parcial","monto":100,'||:'M'||'}')::jsonb); select t_igual((pagar_camion(('{"id":"00000000-0000-0000-0000-0000000000f3","tipo":"total","monto":1,'||:'M'||'}')::jsonb)->>'monto')::numeric,500.00,'total paga lo que falta');
 select t_falla(format('select pagar_camion(%L)','{"id":"00000000-0000-0000-0000-0000000000f4","tipo":"parcial","monto":1,'||:'M'||'}'),'pagado por completo'); select anular_pago_camion('00000000-0000-0000-0000-0000000000f3','Se registró mal'); select t_igual((pagar_camion(('{"id":"00000000-0000-0000-0000-0000000000f4","tipo":"total",'||:'M'||'}')::jsonb)->>'monto')::numeric,500.00,'anular libera');
-select t_falla($$update camion_pagos set monto=1$$,'permission denied'); select t_igual(jsonb_typeof(usuarios_lista()->0->'nombre'),'string','lista de usuarios');
+select t_falla($$update camion_pagos set monto=1 where true$$,'permission denied'); select t_igual(jsonb_typeof(usuarios_lista()->0->'nombre'),'string','lista de usuarios');
 select t_como(:'B'); select t_igual(camiones_viaje(),'[{"placa":"ABC-1234","chofer":"Marco Ruiz"}]'::jsonb,'bodega solo ve placa y chofer'); select t_igual((select count(*) from camiones)+(select count(*) from camion_pagos)+(select count(*) from empleados),0::bigint,'bodega no ve valores'); select t_falla($$select usuarios_lista()$$,'permiso');
 select t_como(:'C'); select t_falla($$select camiones_viaje()$$,'permiso'); select t_falla(format('select pagar_camion(%L)','{'||:'M'||'}'),'permiso'); select t_como(:'O'); select t_falla($$select usuarios_lista()$$,'permiso'); select t_falla($$select anular_pago_camion('00000000-0000-0000-0000-0000000000f4','porque sí')$$,'permiso');
 -- licencia: ni el administrador del cliente puede tocarla
 select t_igual(estado_licencia()->>'estado','activa','sin vencimiento'); select t_igual(estado_licencia()->>'proveedor','false','admin no es proveedor');
-select t_falla($$select administrar_licencia('{"accion":"reactivar"}')$$,'Solo el proveedor'); select t_falla($$update licencia set vence=null$$,'permission denied'); select t_falla($$insert into proveedores values (auth.uid())$$,'permission denied');
+select t_falla($$select administrar_licencia('{"accion":"reactivar"}')$$,'Solo el proveedor'); select t_falla($$update licencia set vence=null where true$$,'permission denied'); select t_falla($$insert into proveedores values (auth.uid())$$,'permission denied');
 reset role; insert into auth.users values ('00000000-0000-0000-0000-0000000000aa'); insert into proveedores values ('00000000-0000-0000-0000-0000000000aa'); set role authenticated; select t_como('00000000-0000-0000-0000-0000000000aa');
 select t_igual(administrar_licencia('{"accion":"renovar","meses":1,"nota":"Pago enero"}')->>'vence',(((now() at time zone 'America/Guayaquil')::date + interval '1 month')::date)::text,'un mes');
 select t_igual(administrar_licencia('{"accion":"renovar","meses":2}')->>'vence',((((now() at time zone 'America/Guayaquil')::date + interval '1 month')::date + interval '2 months')::date)::text,'suma sobre lo pagado');
