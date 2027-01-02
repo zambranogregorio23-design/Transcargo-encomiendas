@@ -1,20 +1,4 @@
+# Las cabeceras están en web/_headers, que leen Netlify y Cloudflare Pages
 [build]
   command = "node scripts/version.mjs --paquete"
   publish = "web"
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Frame-Options = "DENY"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(self), geolocation=(self), microphone=()"
-[[headers]]
-  for = "/sw.js"
-  [headers.values]
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/app/*"
-  [headers.values]
-    Access-Control-Allow-Origin = "*"
-    Cache-Control = "no-cache"

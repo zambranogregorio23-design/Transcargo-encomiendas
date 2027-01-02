@@ -1,5 +1,5 @@
 // Sella la versión (fecha del último cambio) y, con --paquete, arma el .zip que descargan los celulares para actualizarse.
-// Lo ejecutan Netlify y el APK en cada despliegue: no hay que subir la versión a mano.
+// Lo ejecutan el sitio (Cloudflare Pages o Netlify) y el APK en cada despliegue: no hay que subir la versión a mano.
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
